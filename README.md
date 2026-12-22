@@ -124,6 +124,8 @@ Copy `.env.example` to `.env` and set:
 - **stdio** (default, for Claude Desktop/Code): `vrx-mcp`
 - **HTTP**: `vrx-mcp --transport http --port 8765`
 
+**Behind a reverse proxy or tunnel?** From fastmcp 4.2.9 (installed on Python 3.11+), an HTTP server bound to `127.0.0.1` or `localhost` refuses requests whose `Host` names another host with a `421` (a foreign `Origin` gets a `403`). If a proxy or tunnel (Caddy, ngrok, Cloudflare Tunnel) forwards its public hostname, allow it: `FASTMCP_HTTP_ALLOWED_HOSTS='["mcp.example.com"]'`.
+
 ## Querying
 
 vRx search endpoints use **RSQL** in the `q` query parameter:
