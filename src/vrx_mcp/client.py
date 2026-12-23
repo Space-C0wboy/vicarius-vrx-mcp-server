@@ -7,14 +7,13 @@ import logging
 import random
 import re
 from typing import Any
-from urllib.parse import unquote
 
 import httpx
 
 from . import __version__
 from .config import Config, get_config
 from .errors import VrxAPIError
-from .redact import redact, refuse_secret_field
+from .redact import fully_unquote, redact, refuse_secret_field
 
 logger = logging.getLogger(__name__)
 
@@ -47,13 +46,7 @@ def _check_path(path: str) -> None:
     A server may decode a path more than once or drop ``;params`` before it resolves dots,
     so the check looks at the fully decoded path, without them.
     """
-    decoded = re.split(r"[?#]", path, maxsplit=1)[0]
-    for _ in range(10):
-        previous, decoded = decoded, unquote(decoded)
-        if decoded == previous:
-            break
-    else:
-        raise ValueError("path is percent-encoded too many times")
+    decoded = fully_unquote(re.split(r"[?#]", path, maxsplit=1)[0])
     segments = [re.split(r"[;?#]", s, maxsplit=1)[0] for s in re.split(r"[/\\]", decoded)]
     if not path.startswith("/") or "." in segments or ".." in segments:
         raise ValueError("path must start with '/' and must not contain '.' or '..' segments")

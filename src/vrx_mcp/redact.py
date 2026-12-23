@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import re
 from typing import Any
-from urllib.parse import parse_qs, unquote
+from urllib.parse import unquote
 
 MASK = "[redacted]"
 _WITHHELD = "[redacted: this text names organizationSecretKey and could not be masked in place]"
@@ -25,6 +25,20 @@ _DATA = re.compile(
     rf"[{{<|\\\t\r\n]|&(?:lt|gt|quot|#\w+);|%[0-9a-f]{{2}}|=\W{{0,3}}{_NAME}", re.IGNORECASE
 )
 _COLUMNS = re.compile(r"col(?:umn)?s|headers?|fields", re.IGNORECASE)
+# Request arguments that select data by a field: any mention of the secret in them counts.
+_SELECTS = re.compile(
+    r"q|group|sort\w*|\w*(?:filters?|quer(?:y|ies|ys)|(?:group|total|order)_?by)", re.IGNORECASE
+)
+_QUOTED_OPERAND = re.compile(r"""(?<==)\s*(?:'[^']*'|"[^"]*")""")
+
+
+def fully_unquote(text: str) -> str:
+    """Percent-decode until nothing changes, as a server that decodes more than once would."""
+    for _ in range(10):
+        previous, text = text, unquote(text)
+        if text == previous:
+            return text
+    raise ValueError("path or query is percent-encoded too many times")
 
 
 def _names_field(value: Any) -> bool:
@@ -90,20 +104,42 @@ def redact(value: Any, parent: str = "") -> Any:
     return value
 
 
-def _asks_for_secret(value: Any) -> bool:
+def _asks_for_secret(value: Any, key: str = "", selects: bool = False) -> bool:
+    if key.lower() == "excludefields":
+        return False
+    selects = selects or _SELECTS.fullmatch(key) is not None
     if isinstance(value, dict):
-        return any(_asks_for_secret(v) for k, v in value.items() if k.lower() != "excludefields")
+        return any(
+            (selects and _NAMED.search(f"{key}.{k}")) or _asks_for_secret(v, k, selects)
+            for k, v in value.items()
+        )
     if isinstance(value, (list, tuple)):
-        return any(_asks_for_secret(v) for v in value)
-    return isinstance(value, str) and _NAMED.search(unquote(value)) is not None
+        return any(_asks_for_secret(v, key, selects) for v in value)
+    if not isinstance(value, str):
+        return False
+    if selects:
+        return _NAMED.search(_QUOTED_OPERAND.sub("", value)) is not None
+    # Elsewhere a sentence may mention the field; a name or an expression has no spaces.
+    mentioned = _NAMED.search(value) is not None
+    return _names_field(value) or (mentioned and re.search(r"\s", value.strip()) is None)
 
 
-def refuse_secret_field(path: str, params: Any, body: Any) -> None:
+def refuse_secret_field(path: str, params: dict[str, Any] | None, body: Any) -> None:
     """Refuse a request that groups, sorts or filters by the secret.
 
     A bucket would hold it as a bare value that can't be recognised in the reply, and a
     filter could be used to guess it. Setting it in a body, or excluding it, is fine.
     """
     route, _, query = path.partition("?")
-    if any(map(_asks_for_secret, (route, parse_qs(query), params, body))):
+    pairs = [part.partition("=")[::2] for part in re.split("[&;]", fully_unquote(query))]
+    pairs += (params or {}).items()
+    if (
+        _NAMED.search(fully_unquote(route))
+        or any(_NAMED.search(fully_unquote(name)) for name, _ in pairs)
+        or any(
+            _asks_for_secret(fully_unquote(v) if isinstance(v, str) else v, name)
+            for name, v in pairs
+        )
+        or _asks_for_secret(body)
+    ):
         raise ValueError("organizationSecretKey cannot be used as a field in a request")

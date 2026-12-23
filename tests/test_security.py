@@ -274,6 +274,22 @@ async def test_sentence_about_the_field_is_kept(api):
         ),
         ("vrx_request", {"method": "GET", "path": "/a?group=organization%53ecretKey"}),
         ("vrx_request", {"method": "GET", "path": "/a/organizationSecretKey"}),
+        ("vrx_request", {"method": "GET", "path": "/a", "query": {"organizationSecretKey": "a"}}),
+        ("vrx_request", {"method": "GET", "path": "/a?organizationSecretKey=a"}),
+        ("vrx_request", {"method": "GET", "path": "/a?x=1;organizationSecretKey=a"}),
+        (
+            "vrx_request",
+            {"method": "GET", "path": "/a?excludeFields=b;group=organizationSecretKey"},
+        ),
+        ("vrx_request", {"method": "GET", "path": "/a?group=organization%252553ecretKey"}),
+        ("aggregation_search_group", {"body": {"filter": {"organizationSecretKey": "a"}}}),
+        (
+            "aggregation_search_group",
+            {"body": {"searchQueries": [{"organization": {"secretKey": 1}}]}},
+        ),
+        ("aggregation_search_group", {"body": {"sort": [{"organizationSecretKey": "asc"}]}}),
+        ("aggregation_search_group", {"body": {"groupBy": "count of organizationSecretKey"}}),
+        ("aggregation_search_group", {"body": {"x": "terms(organizationSecretKey)"}}),
     ],
 )
 async def test_request_that_asks_for_the_secret_by_name_is_refused(api, tool, args):
@@ -291,9 +307,19 @@ async def test_request_that_asks_for_the_secret_by_name_is_refused(api, tool, ar
         ("aggregation_search_group", {"group": "a", "excludeFields": "organizationSecretKey"}),
         ("vrx_request", {"method": "GET", "path": "/a?excludeFields=organizationSecretKey"}),
         ("vrx_request", {"method": "PUT", "path": "/a", "body": {"organizationSecretKey": "x"}}),
+        (
+            "organization_endpoint_group_insert",
+            {
+                "body": {
+                    "organizationEndpointGroup": {"organization": {"organizationSecretKey": "x"}}
+                }
+            },
+        ),
+        ("aggregation_group", {"body": {"text": "Rotates the organizationSecretKey, weekly."}}),
+        ("aggregation_search_group", {"q": "note=='about organizationSecretKey'"}),
     ],
 )
-async def test_excluding_or_setting_the_secret_is_allowed(api, tool, args):
+async def test_excluding_setting_or_mentioning_the_secret_is_allowed(api, tool, args):
     seen, _ = api
     async with Client(build_server()) as mcp:
         await mcp.call_tool(tool, args)

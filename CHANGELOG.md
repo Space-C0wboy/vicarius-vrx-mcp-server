@@ -7,7 +7,7 @@
 - `vrx_request` rejects a full URL, a path that does not start with `/`, and `.` or `..` segments, also when they are encoded more than once or followed by `;`. Such a path could send the API key to another host, even with `VRX_READ_ONLY=true`.
 - An unrecognised `VRX_READ_ONLY` value (such as `enabled`) is now a startup error. Before, it silently left the write tools on.
 - `organizationSecretKey` is masked in results and errors, in any spelling, in name/value pairs, in JSON inside a string and in plain text. Text that cannot be masked in place, such as XML, is withheld. CSV, SQL text, tables with a header row and cut-off JSON inside a string are not reliably caught.
-- A request that uses `organizationSecretKey` as a field to group, sort or filter by is refused. `excludeFields`, and setting it in a body, still work.
+- A request that uses `organizationSecretKey` as a field to group, sort or filter by, or as a query parameter, is refused. `excludeFields`, setting it in a body and mentioning it in a sentence still work.
 - A control character in `VRX_API_KEY` is now a startup error. Before, the request error quoted the key.
 
 ## 0.1.2
