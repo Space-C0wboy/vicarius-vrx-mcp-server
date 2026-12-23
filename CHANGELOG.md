@@ -7,6 +7,7 @@
 - `vrx_request` rejects a full URL, a path that does not start with `/`, and `.` or `..` segments. Such a path could send the API key to another host, even with `VRX_READ_ONLY=true`.
 - An unrecognised `VRX_READ_ONLY` value (such as `enabled`) is now a startup error. Before, it silently left the write tools on.
 - `organizationSecretKey` is masked in JSON results and errors.
+- A control character in `VRX_API_KEY` is now a startup error. Before, the request error quoted the key.
 
 ## 0.1.2
 

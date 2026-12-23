@@ -117,3 +117,12 @@ async def test_organization_secret_is_redacted_in_errors(api, body):
             await mcp.call_tool("endpoint_vulnerability_filter", {})
     assert "leak-me" not in str(ei.value)
     assert "HOST01" in str(ei.value)
+
+
+@pytest.mark.parametrize("bad", ["\n", "\r", "\t", "\x7f"])
+def test_control_character_in_key_fails_at_startup_without_echo(monkeypatch, api, bad):
+    monkeypatch.setenv("VRX_API_KEY", f"dummy{bad}rest")
+    reset_config_cache()
+    with pytest.raises(ConfigError) as ei:
+        build_server()
+    assert "dummy" not in str(ei.value) and "rest" not in str(ei.value)
