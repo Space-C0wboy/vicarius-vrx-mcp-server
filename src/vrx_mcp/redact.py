@@ -10,7 +10,7 @@ from urllib.parse import parse_qs, unquote
 MASK = "[redacted]"
 _WITHHELD = "[redacted: this text names organizationSecretKey and could not be masked in place]"
 
-_NAME = r"organi[sz]ation[\W_]{0,3}secret[\W_]{0,3}key\w*"
+_NAME = r"organi[sz]ations?[\W_]{0,3}secret[\W_]{0,3}key\w*"
 _NAMED = re.compile(_NAME, re.IGNORECASE)
 # A value that is only the field's name, with or without a path in front.
 _ONLY_NAME = re.compile(rf"\s*[\w.$\[\]/-]*{_NAME}[\])]*\s*", re.IGNORECASE)
@@ -24,6 +24,7 @@ _BLOCK_VALUE = re.compile(rf"{_ASSIGNED}[\[{{|>]", re.IGNORECASE)
 _DATA = re.compile(
     rf"[{{<|\\\t\r\n]|&(?:lt|gt|quot|#\w+);|%[0-9a-f]{{2}}|=\W{{0,3}}{_NAME}", re.IGNORECASE
 )
+_COLUMNS = re.compile(r"col(?:umn)?s|headers?|fields", re.IGNORECASE)
 
 
 def _names_field(value: Any) -> bool:
@@ -32,12 +33,16 @@ def _names_field(value: Any) -> bool:
 
 
 def _redact_text(text: str) -> str:
-    if not _NAMED.search(text) or _names_field(text):
+    named = _NAMED.search(text)
+    if named or text.lstrip()[:1] in ("{", "["):
+        try:
+            parsed = json.loads(text)
+            clean = redact(parsed)
+            return json.dumps(clean, ensure_ascii=False) if named or clean != parsed else text
+        except ValueError:
+            pass
+    if not named or _names_field(text):
         return text
-    try:
-        return json.dumps(redact(json.loads(text)), ensure_ascii=False)
-    except ValueError:
-        pass
     try:  # one JSON document per line
         lines = [json.loads(line) for line in text.splitlines() if line.strip()]
         return "\n".join(json.dumps(redact(line), ensure_ascii=False) for line in lines)
@@ -49,25 +54,37 @@ def _redact_text(text: str) -> str:
     return _ASSIGNMENT.sub(rf"\1{MASK}", text)
 
 
-def redact(value: Any) -> Any:
-    """Mask the secret in a parsed reply or a text, whatever shape it comes in."""
+def _lists_field(columns: Any) -> bool:
+    """Whether a table's columns, given as names or as objects, include the field."""
+    return isinstance(columns, list) and any(
+        any(map(_names_field, c.values())) if isinstance(c, dict) else _names_field(c)
+        for c in columns
+    )
+
+
+def redact(value: Any, parent: str = "") -> Any:
+    """Mask the secret in a parsed reply or a text; ``parent`` is the key the value was under."""
     if isinstance(value, dict):
-        # {"key": "organizationSecretKey", "value": ...}: everything beside the name may be it.
-        paired = any(map(_names_field, value.values()))
+        # {"key": "organizationSecretKey", "value": ...}: everything beside the name may be it,
+        # unless the reply only repeats which fields were asked for.
+        paired = any(
+            _names_field(v) and k.lower() not in ("excludefields", "includefields")
+            for k, v in value.items()
+        )
         # {"columns": ["organizationSecretKey"], "rows": [["..."]]}: so may any list beside it.
-        columns = [v for v in value.values() if isinstance(v, list) and any(map(_names_field, v))]
+        table = any(_COLUMNS.fullmatch(k) and _lists_field(v) for k, v in value.items())
 
         def holds_secret(k: str, v: Any) -> bool:
             return (
-                _NAMED.search(k) is not None
+                _NAMED.search(f"{parent}.{k}") is not None  # also {"organization": {"secretKey"
                 or (paired and not _names_field(v))
-                or (bool(columns) and isinstance(v, list) and v not in columns)
+                or (table and isinstance(v, list) and not _COLUMNS.fullmatch(k))
             )
 
-        return {k: MASK if holds_secret(k, v) else redact(v) for k, v in value.items()}
+        return {k: MASK if holds_secret(k, v) else redact(v, k) for k, v in value.items()}
     if isinstance(value, list):
         paired = any(map(_names_field, value))
-        return [MASK if paired and not _names_field(v) else redact(v) for v in value]
+        return [MASK if paired and not _names_field(v) else redact(v, parent) for v in value]
     if isinstance(value, str):
         return _redact_text(value)
     return value

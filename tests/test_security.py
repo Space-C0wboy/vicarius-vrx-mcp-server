@@ -158,6 +158,17 @@ _PAIR = {"key": "organizationSecretKey", "value": "leak-me"}
         json.dumps(
             {"note": "HOST01", "t": {"cols": ["organizationSecretKey"], "rows": [["leak-me"]]}}
         ),
+        json.dumps(
+            {
+                "note": "HOST01",
+                "t": {"columns": [{"name": "organizationSecretKey"}], "rows": [["leak-me"]]},
+            }
+        ),
+        json.dumps({"note": "HOST01", "organization": {"id": 1, "secretKey": "leak-me"}}),
+        json.dumps({"note": "HOST01", "organizations": [{"secret_key": "leak-me"}]}),
+        json.dumps(
+            {"raw": json.dumps({"n": "HOST01", "organization": {"id": 1, "secretKey": "leak-me"}})}
+        ),
         json.dumps({"note": "HOST01", "pair": ["organizationSecretKey", "leak-me"]}),
         json.dumps({"note": "HOST01", "raw": json.dumps({"organizationSecretKey": "leak-me"})}),
         json.dumps({"note": "HOST01", "raw": json.dumps(json.dumps(_PAIR))}),
@@ -178,6 +189,10 @@ _PAIR = {"key": "organizationSecretKey", "value": "leak-me"}
         "pair",
         "pair-value-first",
         "table",
+        "table-object-columns",
+        "nested-in-organization",
+        "nested-in-list",
+        "nested-in-string",
         "list-pair",
         "json-in-string",
         "json-in-json-in-string",
@@ -223,6 +238,17 @@ async def test_text_that_cannot_be_masked_in_place_is_withheld(api, status, text
         result = await mcp.call_tool("endpoint_vulnerability_filter", {}, raise_on_error=False)
     assert "leak-me" not in str(result)
     assert "redacted" in str(result)
+
+
+@pytest.mark.parametrize("fields", ["organizationSecretKey", ["a", "organizationSecretKey"]])
+@pytest.mark.parametrize("name", ["excludeFields", "includeFields"])
+async def test_reply_echoing_a_field_list_keeps_its_data(api, name, fields):
+    _, respond = api
+    respond(httpx.Response(200, json={name: fields, "serverResponseObject": [_RECORD]}))
+    async with Client(build_server()) as mcp:
+        result = await mcp.call_tool("endpoint_vulnerability_filter", {})
+    assert "HOST01" in str(result)
+    assert "leak-me" not in str(result)
 
 
 async def test_sentence_about_the_field_is_kept(api):
