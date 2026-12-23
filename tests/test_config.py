@@ -23,7 +23,7 @@ def _clear(monkeypatch):
     reset_config_cache()
 
 
-_BASE = "https://mcleod.vicarius.cloud/vicarius-external-data-api"
+_BASE = "https://x.vicarius.cloud/vicarius-external-data-api"
 
 
 def test_requires_api_key(monkeypatch):
