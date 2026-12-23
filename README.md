@@ -114,7 +114,7 @@ Copy `.env.example` to `.env` and set:
 | `VRX_API_KEY` | **yes** | — | Your vRx API key (Settings → api → Create Integration) |
 | `VRX_BASE_URL` | **yes** | — | Full API base URL, e.g. `https://<dashboard>.vicarius.cloud/vicarius-external-data-api`. **No default** — the server fails fast if unset (no tenant is hardcoded) |
 | `VRX_AUTH_HEADER` | no | `vicarius-token` | Header name carrying the API key |
-| `VRX_READ_ONLY` | no | `false` | When true, no mutating tools are registered and `vrx_request` rejects non-GET requests |
+| `VRX_READ_ONLY` | no | `false` | When true, no mutating tools are registered and `vrx_request` rejects non-GET requests. An unrecognised value is a startup error |
 | `VRX_TIMEOUT` | no | `60` | Request timeout in seconds |
 | `LOG_LEVEL` | no | `INFO` | Logging level (logs go to stderr) |
 | `MCP_HTTP_HOST` / `MCP_HTTP_PORT` | no | `127.0.0.1:8765` | HTTP transport bind |

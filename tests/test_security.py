@@ -7,6 +7,7 @@ from fastmcp.exceptions import ToolError
 
 import vrx_mcp.client as client_mod
 from vrx_mcp.config import get_config, reset_config_cache
+from vrx_mcp.errors import ConfigError
 from vrx_mcp.server import build_server
 
 _BASE = "https://x.vicarius.cloud/vicarius-external-data-api"
@@ -71,3 +72,21 @@ async def test_double_slash_path_stays_on_the_api(api):
     async with Client(build_server()) as mcp:
         await mcp.call_tool("vrx_request", {"method": "GET", "path": "//other.example/x"})
     assert str(seen[0].url).startswith(_BASE + "/")
+
+
+@pytest.mark.parametrize("value", ["enabled", "y", "ture"])
+def test_unrecognised_read_only_value_fails_at_startup(monkeypatch, api, value):
+    monkeypatch.setenv("VRX_READ_ONLY", value)
+    reset_config_cache()
+    with pytest.raises(ConfigError, match="VRX_READ_ONLY"):
+        build_server()
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [("on", True), ("Yes", True), ("1", True), ("off", False), ("No", False), ("0", False)],
+)
+def test_recognised_read_only_values(monkeypatch, api, value, expected):
+    monkeypatch.setenv("VRX_READ_ONLY", value)
+    reset_config_cache()
+    assert get_config().read_only is expected
