@@ -90,3 +90,30 @@ def test_recognised_read_only_values(monkeypatch, api, value, expected):
     monkeypatch.setenv("VRX_READ_ONLY", value)
     reset_config_cache()
     assert get_config().read_only is expected
+
+
+_RECORD = {
+    "endpointName": "HOST01",
+    "organization": {"organizationId": 1, "organizationSecretKey": "leak-me"},
+    "rows": [{"organization.organizationSecretKey": "leak-me"}],
+}
+
+
+async def test_organization_secret_is_redacted_in_results(api):
+    _, respond = api
+    respond(httpx.Response(200, json={"serverResponseObject": [_RECORD]}))
+    async with Client(build_server()) as mcp:
+        result = await mcp.call_tool("endpoint_vulnerability_filter", {})
+    assert "leak-me" not in str(result)
+    assert "HOST01" in str(result)
+
+
+@pytest.mark.parametrize("body", [_RECORD, {"message": _RECORD}, [_RECORD]])
+async def test_organization_secret_is_redacted_in_errors(api, body):
+    _, respond = api
+    respond(httpx.Response(400, json=body))
+    async with Client(build_server()) as mcp:
+        with pytest.raises(ToolError) as ei:
+            await mcp.call_tool("endpoint_vulnerability_filter", {})
+    assert "leak-me" not in str(ei.value)
+    assert "HOST01" in str(ei.value)

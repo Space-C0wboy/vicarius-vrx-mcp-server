@@ -47,6 +47,18 @@ def _check_path(path: str) -> None:
         raise ValueError("path must start with '/' and must not contain '.' or '..' segments")
 
 
+def _redact(value: Any) -> Any:
+    """Mask ``organizationSecretKey``, which the vRx schema nests in many responses."""
+    if isinstance(value, dict):
+        return {
+            k: "[redacted]" if k.lower().endswith("organizationsecretkey") else _redact(v)
+            for k, v in value.items()
+        }
+    if isinstance(value, list):
+        return [_redact(v) for v in value]
+    return value
+
+
 class VrxClient:
     """Thin async wrapper over the vRx REST API with one connection pool.
 
@@ -130,7 +142,7 @@ class VrxClient:
 
             if response.status_code >= 400:
                 try:
-                    body: Any = response.json()
+                    body: Any = _redact(response.json())
                 except ValueError:
                     body = response.text
                 message = (
@@ -141,7 +153,7 @@ class VrxClient:
                 raise VrxAPIError(response.status_code, message, body)
 
             try:
-                return response.json()
+                return _redact(response.json())
             except ValueError:
                 return response.text
 
