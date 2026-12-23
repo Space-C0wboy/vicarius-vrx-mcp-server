@@ -14,6 +14,7 @@ import httpx
 from . import __version__
 from .config import Config, get_config
 from .errors import VrxAPIError
+from .redact import redact
 
 logger = logging.getLogger(__name__)
 
@@ -56,18 +57,6 @@ def _check_path(path: str) -> None:
     segments = [re.split(r"[;?#]", s, maxsplit=1)[0] for s in re.split(r"[/\\]", decoded)]
     if not path.startswith("/") or "." in segments or ".." in segments:
         raise ValueError("path must start with '/' and must not contain '.' or '..' segments")
-
-
-def _redact(value: Any) -> Any:
-    """Mask ``organizationSecretKey``, which the vRx schema nests in many responses."""
-    if isinstance(value, dict):
-        return {
-            k: "[redacted]" if k.lower().endswith("organizationsecretkey") else _redact(v)
-            for k, v in value.items()
-        }
-    if isinstance(value, list):
-        return [_redact(v) for v in value]
-    return value
 
 
 class VrxClient:
@@ -153,9 +142,9 @@ class VrxClient:
 
             if response.status_code >= 400:
                 try:
-                    body: Any = _redact(response.json())
+                    body: Any = redact(response.json())
                 except ValueError:
-                    body = response.text
+                    body = redact(response.text)
                 message = (
                     body.get("message") or body.get("error") or str(body)
                     if isinstance(body, dict)
@@ -164,9 +153,9 @@ class VrxClient:
                 raise VrxAPIError(response.status_code, message, body)
 
             try:
-                return _redact(response.json())
+                return redact(response.json())
             except ValueError:
-                return response.text
+                return redact(response.text)
 
         raise VrxAPIError(0, "Max retries exceeded")  # pragma: no cover
 

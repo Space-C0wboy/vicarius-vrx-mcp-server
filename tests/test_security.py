@@ -1,5 +1,7 @@
 """Security regressions, driven through the MCP client like a real caller."""
 
+import json
+
 import httpx
 import pytest
 from fastmcp import Client
@@ -136,6 +138,99 @@ async def test_organization_secret_is_redacted_in_errors(api, body):
             await mcp.call_tool("endpoint_vulnerability_filter", {})
     assert "leak-me" not in str(ei.value)
     assert "HOST01" in str(ei.value)
+
+
+_PAIR = {"key": "organizationSecretKey", "value": "leak-me"}
+
+
+@pytest.mark.parametrize("status", [200, 400])
+@pytest.mark.parametrize(
+    "text",
+    [
+        '{"note": "HOST01", "organization_secret_key": "leak-me"}',
+        '{"note": "HOST01", "ORGANIZATION-SECRET-KEY": "leak-me"}',
+        '{"note": "HOST01", "Organization Secret Key": {"v": ["leak-me"]}}',
+        '{"note": "HOST01", "organizationSecretKeys": ["leak-me"]}',
+        json.dumps({"note": "HOST01", "attributes": [_PAIR]}),
+        json.dumps(
+            {"note": "HOST01", "a": {"rejected": "leak-me", "field": "o.organizationSecretKey"}}
+        ),
+        json.dumps(
+            {"note": "HOST01", "t": {"cols": ["organizationSecretKey"], "rows": [["leak-me"]]}}
+        ),
+        json.dumps({"note": "HOST01", "pair": ["organizationSecretKey", "leak-me"]}),
+        json.dumps({"note": "HOST01", "raw": json.dumps({"organizationSecretKey": "leak-me"})}),
+        json.dumps({"note": "HOST01", "raw": json.dumps(json.dumps(_PAIR))}),
+        json.dumps({"message": "HOST01 organizationSecretKey=leak-me"}),
+        "HOST01 organizationSecretKey=leak-me",
+        "HOST01 organizationSecretKey: Basic leak-me&more, leak-me",
+        "HOST01 organization_secret_key => 'leak-me'",
+        "HOST01\norganizationSecretKey:\n  leak-me",
+        '{"note": "HOST01",\n "organizationSecretKey": "leak-me",\n "x": "cut',
+        '{"note": "HOST01", "raw": "{\\"organizationSecretKey\\":\\"leak-me',
+        json.dumps({"note": "HOST01"}) + "\n" + json.dumps(_PAIR) + "\n",
+    ],
+    ids=[
+        "snake",
+        "upper-dash",
+        "spaces",
+        "plural",
+        "pair",
+        "pair-value-first",
+        "table",
+        "list-pair",
+        "json-in-string",
+        "json-in-json-in-string",
+        "text-in-json",
+        "text-equals",
+        "text-colon",
+        "text-arrow",
+        "text-next-line",
+        "truncated",
+        "truncated-escaped",
+        "ndjson",
+    ],
+)
+async def test_organization_secret_is_masked_in_every_shape(api, status, text):
+    _, respond = api
+    respond(httpx.Response(status, text=text))
+    async with Client(build_server()) as mcp:
+        result = await mcp.call_tool("endpoint_vulnerability_filter", {}, raise_on_error=False)
+    assert "leak-me" not in str(result)
+    assert "HOST01" in str(result)
+
+
+@pytest.mark.parametrize("status", [200, 400])
+@pytest.mark.parametrize(
+    "text",
+    [
+        "<a><organizationSecretKey>leak-me</organizationSecretKey></a>",
+        "<a><organizationSecretKey><![CDATA[leak-me]]></organizationSecretKey></a>",
+        '<entry value="leak-me" key="organizationSecretKey"/>',
+        "<key>organizationSecretKey</key>\n<value>leak-me</value>",
+        "&lt;organizationSecretKey&gt;leak-me&lt;/organizationSecretKey&gt;",
+        '{"value": "leak-me", "key": "organizationSecretKey"',
+        '{"organizationSecretKey": {\n "v": "leak-me"',
+        "host,organizationSecretKey\nHOST01,leak-me",
+        "Pair(value=leak-me, key=organizationSecretKey)",
+        "organizationSecretKey: |\n  first\n  leak-me",
+    ],
+)
+async def test_text_that_cannot_be_masked_in_place_is_withheld(api, status, text):
+    _, respond = api
+    respond(httpx.Response(status, text=text))
+    async with Client(build_server()) as mcp:
+        result = await mcp.call_tool("endpoint_vulnerability_filter", {}, raise_on_error=False)
+    assert "leak-me" not in str(result)
+    assert "redacted" in str(result)
+
+
+async def test_sentence_about_the_field_is_kept(api):
+    _, respond = api
+    respond(httpx.Response(400, json={"message": "Unknown field 'organizationSecretKey' in q"}))
+    async with Client(build_server()) as mcp:
+        with pytest.raises(ToolError, match="Unknown field 'organizationSecretKey' in q"):
+            await mcp.call_tool("endpoint_vulnerability_filter", {})
 
 
 @pytest.mark.parametrize("bad", ["\n", "\r", "\t", "\x7f"])
