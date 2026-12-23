@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Security
+
+- `vrx_request` rejects a full URL, a path that does not start with `/`, and `.` or `..` segments. Such a path could send the API key to another host, even with `VRX_READ_ONLY=true`.
+
 ## 0.1.2
 
 - Fix: replace `hashlib.md5` with `sha256` for tool-name deduplication hash (Snyk CWE-916).

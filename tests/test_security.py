@@ -1,0 +1,73 @@
+"""Security regressions, driven through the MCP client like a real caller."""
+
+import httpx
+import pytest
+from fastmcp import Client
+from fastmcp.exceptions import ToolError
+
+import vrx_mcp.client as client_mod
+from vrx_mcp.config import get_config, reset_config_cache
+from vrx_mcp.server import build_server
+
+_BASE = "https://x.vicarius.cloud/vicarius-external-data-api"
+
+
+@pytest.fixture
+def api(monkeypatch):
+    """Point the shared client at a fake API; returns (requests seen, set_response)."""
+    monkeypatch.setenv("VRX_API_KEY", "dummy")
+    monkeypatch.setenv("VRX_BASE_URL", _BASE)
+    monkeypatch.setenv("VRX_READ_ONLY", "false")
+    reset_config_cache()
+    seen: list[httpx.Request] = []
+    reply = {"response": httpx.Response(200, json={})}
+
+    def handler(request):
+        seen.append(request)
+        return reply["response"]
+
+    client = client_mod.VrxClient(config=get_config(), transport=httpx.MockTransport(handler))
+    monkeypatch.setattr(client_mod, "_client", client)
+    yield seen, lambda response: reply.update(response=response)
+    reset_config_cache()
+
+
+@pytest.mark.parametrize("read_only", ["true", "false"])
+@pytest.mark.parametrize(
+    "path",
+    [
+        "https://other.example/x",
+        "http://other.example/x",
+        ".other.example/x",
+        "@other.example/x",
+        "",
+        "/../../other",
+        "/%2e%2e/other",
+        "/endpoint/../../other",
+    ],
+)
+async def test_request_tool_cannot_leave_the_api(monkeypatch, api, path, read_only):
+    seen, _ = api
+    monkeypatch.setenv("VRX_READ_ONLY", read_only)
+    reset_config_cache()
+    async with Client(build_server()) as mcp:
+        with pytest.raises(ToolError):
+            await mcp.call_tool("vrx_request", {"method": "GET", "path": path})
+    assert [str(r.url) for r in seen] == []
+
+
+async def test_request_tool_still_reaches_the_api(api):
+    seen, _ = api
+    async with Client(build_server()) as mcp:
+        await mcp.call_tool(
+            "vrx_request", {"method": "GET", "path": "/endpoint/a..b", "query": {"q": "n=='../x'"}}
+        )
+    assert seen[0].url.path == "/vicarius-external-data-api/endpoint/a..b"
+    assert seen[0].url.params["q"] == "n=='../x'"
+
+
+async def test_double_slash_path_stays_on_the_api(api):
+    seen, _ = api
+    async with Client(build_server()) as mcp:
+        await mcp.call_tool("vrx_request", {"method": "GET", "path": "//other.example/x"})
+    assert str(seen[0].url).startswith(_BASE + "/")

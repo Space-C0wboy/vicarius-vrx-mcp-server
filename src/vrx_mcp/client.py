@@ -5,7 +5,9 @@ from __future__ import annotations
 import asyncio
 import logging
 import random
+import re
 from typing import Any
+from urllib.parse import unquote
 
 import httpx
 
@@ -36,6 +38,13 @@ def _parse_retry_after(headers: httpx.Headers) -> float | None:
         except (ValueError, AttributeError):
             continue
     return None
+
+
+def _check_path(path: str) -> None:
+    """Reject a path that could leave the API: every request carries the API key."""
+    segments = re.split(r"[/\\]", unquote(re.split(r"[?#]", path, maxsplit=1)[0]))
+    if not path.startswith("/") or "." in segments or ".." in segments:
+        raise ValueError("path must start with '/' and must not contain '.' or '..' segments")
 
 
 class VrxClient:
@@ -85,6 +94,8 @@ class VrxClient:
         params: dict[str, Any] | None = None,
         json: Any | None = None,
     ) -> Any:
+        _check_path(path)
+        url = self._config.base_url + path
         if self._client is None:
             await self.connect()
         assert self._client is not None
@@ -99,9 +110,7 @@ class VrxClient:
                 next_backoff = None
 
             try:
-                response = await self._client.request(
-                    method.upper(), path, params=params, json=json
-                )
+                response = await self._client.request(method.upper(), url, params=params, json=json)
             except httpx.HTTPError as e:
                 if attempt == _MAX_RETRIES - 1:
                     raise VrxAPIError(0, f"Network error: {e}") from e
