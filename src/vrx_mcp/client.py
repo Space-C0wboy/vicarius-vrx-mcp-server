@@ -41,8 +41,19 @@ def _parse_retry_after(headers: httpx.Headers) -> float | None:
 
 
 def _check_path(path: str) -> None:
-    """Reject a path that could leave the API: every request carries the API key."""
-    segments = re.split(r"[/\\]", unquote(re.split(r"[?#]", path, maxsplit=1)[0]))
+    """Reject a path that could leave the API: every request carries the API key.
+
+    A server may decode a path more than once or drop ``;params`` before it resolves dots,
+    so the check looks at the fully decoded path, without them.
+    """
+    decoded = re.split(r"[?#]", path, maxsplit=1)[0]
+    for _ in range(10):
+        previous, decoded = decoded, unquote(decoded)
+        if decoded == previous:
+            break
+    else:
+        raise ValueError("path is percent-encoded too many times")
+    segments = [re.split(r"[;?#]", s, maxsplit=1)[0] for s in re.split(r"[/\\]", decoded)]
     if not path.startswith("/") or "." in segments or ".." in segments:
         raise ValueError("path must start with '/' and must not contain '.' or '..' segments")
 

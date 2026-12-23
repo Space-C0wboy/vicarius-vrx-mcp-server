@@ -45,6 +45,15 @@ def api(monkeypatch):
         "/../../other",
         "/%2e%2e/other",
         "/endpoint/../../other",
+        "/..;/..;/other",
+        "/..;a=b/other",
+        "/%2e%2e;/other",
+        "/..%3b/other",
+        "/%252e%252e/other",
+        "/%25252e%25252e%25252fother",
+        "/..%3Fx/other",
+        "/%2e;x/other",
+        "/a%" + "25" * 20 + "2e",
     ],
 )
 async def test_request_tool_cannot_leave_the_api(monkeypatch, api, path, read_only):
@@ -65,6 +74,16 @@ async def test_request_tool_still_reaches_the_api(api):
         )
     assert seen[0].url.path == "/vicarius-external-data-api/endpoint/a..b"
     assert seen[0].url.params["q"] == "n=='../x'"
+
+
+@pytest.mark.parametrize(
+    "path", ["/a/50%25", "/a/x;v=1", "/a/..x;y", "/a/b%2Fc", "/a/100%", "/a/;x"]
+)
+async def test_request_tool_accepts_percent_and_semicolon_in_ids(api, path):
+    seen, _ = api
+    async with Client(build_server()) as mcp:
+        await mcp.call_tool("vrx_request", {"method": "GET", "path": path})
+    assert len(seen) == 1
 
 
 async def test_double_slash_path_stays_on_the_api(api):
