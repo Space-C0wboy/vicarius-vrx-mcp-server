@@ -14,7 +14,7 @@ import httpx
 from . import __version__
 from .config import Config, get_config
 from .errors import VrxAPIError
-from .redact import redact
+from .redact import redact, refuse_secret_field
 
 logger = logging.getLogger(__name__)
 
@@ -107,6 +107,7 @@ class VrxClient:
         json: Any | None = None,
     ) -> Any:
         _check_path(path)
+        refuse_secret_field(path, params, json)
         url = self._config.base_url + path
         if self._client is None:
             await self.connect()

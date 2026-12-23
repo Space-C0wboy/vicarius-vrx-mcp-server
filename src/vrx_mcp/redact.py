@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import re
 from typing import Any
+from urllib.parse import parse_qs, unquote
 
 MASK = "[redacted]"
 _WITHHELD = "[redacted: this text names organizationSecretKey and could not be masked in place]"
@@ -70,3 +71,22 @@ def redact(value: Any) -> Any:
     if isinstance(value, str):
         return _redact_text(value)
     return value
+
+
+def _asks_for_secret(value: Any) -> bool:
+    if isinstance(value, dict):
+        return any(_asks_for_secret(v) for k, v in value.items() if k.lower() != "excludefields")
+    if isinstance(value, (list, tuple)):
+        return any(_asks_for_secret(v) for v in value)
+    return isinstance(value, str) and _NAMED.search(unquote(value)) is not None
+
+
+def refuse_secret_field(path: str, params: Any, body: Any) -> None:
+    """Refuse a request that groups, sorts or filters by the secret.
+
+    A bucket would hold it as a bare value that can't be recognised in the reply, and a
+    filter could be used to guess it. Setting it in a body, or excluding it, is fine.
+    """
+    route, _, query = path.partition("?")
+    if any(map(_asks_for_secret, (route, parse_qs(query), params, body))):
+        raise ValueError("organizationSecretKey cannot be used as a field in a request")

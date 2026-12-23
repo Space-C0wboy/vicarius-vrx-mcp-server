@@ -74,7 +74,8 @@ See [`docs/ENDPOINTS.md`](docs/ENDPOINTS.md) for the **full tool ↔ method ↔ 
 - **Read-only safety is enforced at two layers** — mutating tools are never registered in
   read-only mode, *and* `vrx_request` independently refuses mutations.
 - **`organizationSecretKey` stays out of the output** — it is masked in results and errors. Text that
-  cannot be masked in place, such as XML, is withheld.
+  cannot be masked in place, such as XML, is withheld. A request that groups, sorts or filters by that
+  field is refused.
 
 ## Quick start
 

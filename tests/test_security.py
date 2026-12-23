@@ -233,6 +233,47 @@ async def test_sentence_about_the_field_is_kept(api):
             await mcp.call_tool("endpoint_vulnerability_filter", {})
 
 
+@pytest.mark.parametrize(
+    ("tool", "args"),
+    [
+        ("aggregation_group", {"group": "organization.organizationSecretKey"}),
+        ("aggregation_group", {"group": "organization_secret_key"}),
+        ("aggregation_search_group", {"totalBy": "organizationSecretKey"}),
+        ("aggregation_search_group", {"q": "organizationSecretKey=re='a.*'"}),
+        ("aggregation_search_group", {"body": {"searchQuery": [{"f": "organizationSecretKey"}]}}),
+        ("automation_search_by_fields", {"groupBy": "name>organizationSecretKey"}),
+        (
+            "vrx_request",
+            {"method": "GET", "path": "/a", "query": {"group": "organizationSecretKey"}},
+        ),
+        ("vrx_request", {"method": "GET", "path": "/a?group=organization%53ecretKey"}),
+        ("vrx_request", {"method": "GET", "path": "/a/organizationSecretKey"}),
+    ],
+)
+async def test_request_that_asks_for_the_secret_by_name_is_refused(api, tool, args):
+    seen, respond = api
+    respond(httpx.Response(200, json={"buckets": [{"key": "leak-me", "count": 1}]}))
+    async with Client(build_server()) as mcp:
+        with pytest.raises(ToolError, match="organizationSecretKey"):
+            await mcp.call_tool(tool, args)
+    assert seen == []
+
+
+@pytest.mark.parametrize(
+    ("tool", "args"),
+    [
+        ("aggregation_search_group", {"group": "a", "excludeFields": "organizationSecretKey"}),
+        ("vrx_request", {"method": "GET", "path": "/a?excludeFields=organizationSecretKey"}),
+        ("vrx_request", {"method": "PUT", "path": "/a", "body": {"organizationSecretKey": "x"}}),
+    ],
+)
+async def test_excluding_or_setting_the_secret_is_allowed(api, tool, args):
+    seen, _ = api
+    async with Client(build_server()) as mcp:
+        await mcp.call_tool(tool, args)
+    assert len(seen) == 1
+
+
 @pytest.mark.parametrize("bad", ["\n", "\r", "\t", "\x7f"])
 def test_control_character_in_key_fails_at_startup_without_echo(monkeypatch, api, bad):
     monkeypatch.setenv("VRX_API_KEY", f"dummy{bad}rest")
