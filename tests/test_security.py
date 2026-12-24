@@ -411,6 +411,32 @@ async def test_excluding_setting_or_mentioning_the_secret_is_allowed(api, tool, 
     assert len(seen) == 1
 
 
+@pytest.mark.parametrize(
+    "record",
+    [
+        {"userInvitation": _RECORD},
+        {"raw": json.dumps(_RECORD)},
+        {"note": "HOST01 organizationSecretKey=leak-me"},
+        {"xml": "<organizationSecretKey>leak-me</organizationSecretKey>"},
+        {"raw": "[" * 100_000 + '"leak-me"' + "]" * 100_000},
+    ],
+    ids=["nested", "json-in-string", "text", "withheld", "too-deep"],
+)
+@pytest.mark.parametrize("as_text", [False, True])
+async def test_masked_record_cannot_be_written_back(api, record, as_text):
+    seen, respond = api
+    respond(httpx.Response(200, json=record))
+    async with Client(build_server()) as mcp:
+        result = await mcp.call_tool("user_invitation_search", {})
+        masked = json.loads(result.content[0].text)
+        assert "[redacted" in str(masked)
+        seen.clear()
+        body = json.dumps(masked) if as_text else masked
+        with pytest.raises(ToolError, match="placeholder"):
+            await mcp.call_tool("user_invitation_update", {"body": body})
+    assert seen == []
+
+
 @pytest.mark.parametrize("bad", ["\n", "\r", "\t", "\x7f"])
 def test_control_character_in_key_fails_at_startup_without_echo(monkeypatch, api, bad):
     monkeypatch.setenv("VRX_API_KEY", f"dummy{bad}rest")

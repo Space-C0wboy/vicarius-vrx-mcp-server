@@ -145,10 +145,11 @@ def _asks_for_secret(value: Any, key: str = "", selects: bool = False) -> bool:
 
 
 def refuse_secret_field(path: str, params: dict[str, Any] | None, body: Any) -> None:
-    """Refuse a request that groups, sorts or filters by the secret.
+    """Refuse a request that groups, sorts or filters by the secret, or would write back its mask.
 
     A bucket would hold it as a bare value that can't be recognised in the reply, and a
     filter could be used to guess it. Setting it in a body, or excluding it, is fine.
+    A record that was read and sent back would save the mask in place of the real value.
     """
     route, _, query = path.partition("?")
     pairs = (params or {}).items()
@@ -164,3 +165,9 @@ def refuse_secret_field(path: str, params: dict[str, Any] | None, body: Any) -> 
         or _asks_for_secret(body)
     ):
         raise ValueError("organizationSecretKey cannot be used as a field in a request")
+    text = json.dumps(body)
+    if any(mask in text for mask in (MASK, _WITHHELD, _TOO_DEEP)):
+        raise ValueError(
+            "the body contains a '[redacted' placeholder from an earlier reply, which would be "
+            "saved over the real value; leave that field out or give its real value"
+        )

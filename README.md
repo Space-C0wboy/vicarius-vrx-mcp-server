@@ -75,7 +75,8 @@ See [`docs/ENDPOINTS.md`](docs/ENDPOINTS.md) for the **full tool ↔ method ↔ 
   read-only mode, *and* `vrx_request` independently refuses mutations.
 - **`organizationSecretKey` stays out of the output** — it is masked in results and errors. Text that
   cannot be masked in place, such as XML, is withheld. A request that groups, sorts or filters by that
-  field, mentions it anywhere in a filter, or has it as a query parameter is refused. Not reliably caught: CSV, SQL text, tables with a header row, and cut-off JSON
+  field, mentions it anywhere in a filter, or has it as a query parameter is refused. So is a request body that still contains the
+  `[redacted]` placeholder: leave that field out when you send a record back. Not reliably caught: CSV, SQL text, tables with a header row, and cut-off JSON
   inside a string.
 
 ## Quick start

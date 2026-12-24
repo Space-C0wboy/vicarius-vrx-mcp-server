@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Fix: a request body that contains the `[redacted]` placeholder from an earlier reply is refused. Before, reading a record and sending it back through an update tool sent the placeholder to vRx as the organization's secret key.
+
 ## 0.2.1
 
 - Correct the package author metadata. No code changes.
