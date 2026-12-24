@@ -158,7 +158,7 @@ def refuse_secret_field(path: str, params: dict[str, Any] | None, body: Any) -> 
         or _NAMED.search(fully_unquote(_EXCLUDED.sub("", query)))
         or any(_NAMED.search(fully_unquote(name)) for name, _ in pairs)
         or any(
-            _asks_for_secret(fully_unquote(v) if isinstance(v, str) else v, name)
+            _asks_for_secret(fully_unquote(v) if isinstance(v, str) else v, name, selects=True)
             for name, v in pairs
         )
         or _asks_for_secret(body)

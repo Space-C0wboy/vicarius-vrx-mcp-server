@@ -365,6 +365,14 @@ async def test_sentence_about_the_field_is_kept(api):
             },
         ),
         ("aggregation_search_group", {"body": {"filterCriteria": {"organizationSecretKey": "x"}}}),
+        (
+            "vrx_request",
+            {
+                "method": "GET",
+                "path": "/a",
+                "query": {"rsql": "a==1 and organizationSecretKey=='x*'"},
+            },
+        ),
         ("aggregation_search_group", {"body": {"criteria": {"organizationSecretKey": "x"}}}),
         ("aggregation_search_group", {"body": {"filterBy": {"organizationSecretKey": "x"}}}),
         ("aggregation_search_group", {"body": {"where": "a = 1 and organizationSecretKey > 'x'"}}),
