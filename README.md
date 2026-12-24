@@ -134,7 +134,7 @@ whether read-only mode is on.
 - **stdio** (default, for Claude Desktop/Code): `vrx-mcp`
 - **HTTP**: `vrx-mcp --transport http --port 8765`
 
-**Behind a reverse proxy or tunnel?** An HTTP server bound to `127.0.0.1` or `localhost` refuses requests whose `Host` names another host with a `421` (a foreign `Origin` gets a `403`). If a proxy or tunnel (Caddy, ngrok, Cloudflare Tunnel) forwards its public hostname, allow it: `FASTMCP_HTTP_ALLOWED_HOSTS='["mcp.example.com"]'`. A browser client that gets a `403` also needs its origin, scheme included, in `FASTMCP_HTTP_ALLOWED_ORIGINS='["https://mcp.example.com"]'`. The check cannot be turned off: `FASTMCP_HTTP_HOST_ORIGIN_PROTECTION=false` is ignored. The HTTP transport has no authentication of its own.
+**Behind a reverse proxy or tunnel?** An HTTP server bound to `127.0.0.1` or `localhost` refuses requests whose `Host` names another host with a `421` (a foreign `Origin` gets a `403`). A server bound to `0.0.0.0` does the same for requests that reach it through loopback, for example from a proxy on the same machine. If a proxy or tunnel (Caddy, ngrok, Cloudflare Tunnel) forwards its public hostname, allow it: `FASTMCP_HTTP_ALLOWED_HOSTS='["mcp.example.com"]'`. Once that is set, every request is checked, so on `0.0.0.0` also list any other hostname your clients use (the server's own IP address always works). A browser client that gets a `403` also needs its origin, scheme included, in `FASTMCP_HTTP_ALLOWED_ORIGINS='["https://mcp.example.com"]'`. The check cannot be turned off: `FASTMCP_HTTP_HOST_ORIGIN_PROTECTION=false` is ignored. The HTTP transport has no authentication of its own.
 
 ## Querying
 
