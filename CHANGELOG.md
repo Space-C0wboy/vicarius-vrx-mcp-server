@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1
+
+- Correct the package author metadata. No code changes.
+
 ## 0.2.0
 
 ### Security
