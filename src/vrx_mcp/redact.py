@@ -11,7 +11,7 @@ MASK = "[redacted]"
 _WITHHELD = "[redacted: this text names organizationSecretKey and could not be masked in place]"
 _TOO_DEEP = "[redacted: this reply is nested too deeply to check]"
 
-_NAME = r"organi[sz]ations?[\W_]{0,3}secret[\W_]{0,3}key\w{0,40}"
+_NAME = r"organi[sz]ations?[\W_]{0,3}secret[\W_]{0,3}key\w{0,200}"
 _NAMED = re.compile(_NAME, re.IGNORECASE)
 # A value that is only the field's name, with or without a path in front.
 _ONLY_NAME = re.compile(rf"\s*[\w.$\[\]/-]*{_NAME}[\])]*\s*", re.IGNORECASE)
@@ -25,13 +25,15 @@ _BLOCK_VALUE = re.compile(rf"{_ASSIGNED}[\[{{|>]", re.IGNORECASE)
 _DATA = re.compile(
     rf"[{{<|\\\t\r\n]|&(?:lt|gt|quot|#\w+);|%[0-9a-f]{{2}}|=\W{{0,3}}{_NAME}", re.IGNORECASE
 )
-_COLUMNS = re.compile(r"col(?:umn)?s|headers?", re.IGNORECASE)
+_COLUMNS = re.compile(r"column|cols$|header|^fields$", re.IGNORECASE)
 # Request arguments that select data by a field: any mention of the secret in them counts.
 _SELECTS = re.compile(
-    r"q|group|where|having|search|criteria|conditions?|sort\w*|aggregat\w*"
-    r"|\w*(?:filters?|quer(?:y|ies|ys)|(?:filter|group|total|order)_?by\w*)",
+    r"^(?:q|group|where|having|must|should)\W*$|^sort|filter|quer(?:y|ie)|search|criteria|condition"
+    r"|^aggs?$|aggregat|(?:group|total|order)_?by",
     re.IGNORECASE,
 )
+# The one query parameter that may name the secret, and only as a plain list of names.
+_EXCLUDED = re.compile(r"(?:^|(?<=&))excludeFields=[\w.,]*(?=&|$)", re.IGNORECASE)
 
 
 def fully_unquote(text: str) -> str:
@@ -98,15 +100,18 @@ def redact(value: Any, parent: str = "") -> Any:
         # {"key": "organizationSecretKey", "value": ...}: everything beside the name may be it.
         paired = any(_names_field(v) and k.lower() not in echo for k, v in value.items())
         # {"columns": ["organizationSecretKey"], "rows": [["..."]]}: so may any list beside it.
-        table = any(_COLUMNS.fullmatch(k) and _lists_field(v) for k, v in value.items())
+        table = any(_COLUMNS.search(k) and _lists_field(v) for k, v in value.items())
         # Under any other name, only lists of bare values: objects still carry their field names.
-        named_beside = any(map(_lists_field, value.values()))
+        named_beside = any(
+            isinstance(v, list) and any(map(_names_field, v)) and k.lower() != "excludefields"
+            for k, v in value.items()
+        )
 
         def holds_secret(k: str, v: Any) -> bool:
             return (
                 _NAMED.search(f"{parent}.{k}") is not None  # also {"organization": {"secretKey"
                 or (paired and not _names_field(v))
-                or (table and isinstance(v, list) and not _COLUMNS.fullmatch(k))
+                or (table and isinstance(v, list) and not _COLUMNS.search(k))
                 or (named_beside and k.lower() not in echo and _holds_bare_values(v))
             )
 
@@ -122,7 +127,7 @@ def redact(value: Any, parent: str = "") -> Any:
 def _asks_for_secret(value: Any, key: str = "", selects: bool = False) -> bool:
     if key.lower() == "excludefields":
         return False
-    selects = selects or _SELECTS.fullmatch(key) is not None
+    selects = selects or _SELECTS.search(key) is not None
     if isinstance(value, dict):
         return any(
             (selects and _NAMED.search(f"{key}.{k}")) or _asks_for_secret(v, k, selects)
@@ -146,15 +151,11 @@ def refuse_secret_field(path: str, params: dict[str, Any] | None, body: Any) -> 
     filter could be used to guess it. Setting it in a body, or excluding it, is fine.
     """
     route, _, query = path.partition("?")
-    # Split before decoding as well: an encoded "&" inside a value must not hide the rest of it.
-    pairs = [
-        part.partition("=")[::2]
-        for text in (query, fully_unquote(query))
-        for part in re.split("[&;]", text)
-    ]
-    pairs += (params or {}).items()
+    pairs = (params or {}).items()
     if (
         _NAMED.search(fully_unquote(route))
+        # No parsing: where a parameter ends depends on the server.
+        or _NAMED.search(fully_unquote(_EXCLUDED.sub("", query)))
         or any(_NAMED.search(fully_unquote(name)) for name, _ in pairs)
         or any(
             _asks_for_secret(fully_unquote(v) if isinstance(v, str) else v, name)

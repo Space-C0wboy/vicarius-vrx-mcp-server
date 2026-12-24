@@ -171,6 +171,13 @@ _PAIR = {"key": "organizationSecretKey", "value": "leak-me"}
         ),
         json.dumps({"note": "HOST01", "keys": ["organizationSecretKey"], "values": ["leak-me"]}),
         json.dumps(
+            {
+                "note": "HOST01",
+                "fields": ["organizationSecretKey"],
+                "rows": [{"values": ["leak-me"]}],
+            }
+        ),
+        json.dumps(
             {"note": "HOST01", "columnNames": ["organizationSecretKey"], "rows": [["leak-me"]]}
         ),
         json.dumps({"note": "HOST01", "organization": {"id": 1, "secretKey": "leak-me"}}),
@@ -183,6 +190,7 @@ _PAIR = {"key": "organizationSecretKey", "value": "leak-me"}
         json.dumps({"note": "HOST01", "raw": json.dumps(json.dumps(_PAIR))}),
         json.dumps({"message": "HOST01 organizationSecretKey=leak-me"}),
         "HOST01 organizationSecretKey=leak-me",
+        f"HOST01 organizationSecretKey{'x' * 60}=leak-me",
         "HOST01 organizationSecretKey: Basic leak-me&more, leak-me",
         "HOST01 organization_secret_key => 'leak-me'",
         "HOST01\norganizationSecretKey:\n  leak-me",
@@ -201,6 +209,7 @@ _PAIR = {"key": "organizationSecretKey", "value": "leak-me"}
         "table-object-columns",
         "include-fields-and-rows",
         "keys-and-values",
+        "fields-and-object-rows",
         "table-other-name",
         "nested-in-organization",
         "nested-in-list",
@@ -210,6 +219,7 @@ _PAIR = {"key": "organizationSecretKey", "value": "leak-me"}
         "json-in-json-in-string",
         "text-in-json",
         "text-equals",
+        "text-long-name",
         "text-colon",
         "text-arrow",
         "text-next-line",
@@ -274,6 +284,17 @@ async def test_reply_nested_too_deeply_is_withheld(api, status, wrap):
     assert "leak-me" not in str(result) and "nested too deeply" in str(result)
 
 
+@pytest.mark.parametrize(
+    "reply",
+    [
+        {"excludeFields": ["organizationSecretKey"], "ids": ["HOST01"]},
+        {"errors": [{"field": "organizationSecretKey"}], "hosts": ["HOST01"]},
+    ],
+)
+def test_lists_beside_a_mention_of_the_field_are_kept(reply):
+    assert redact(reply) == reply
+
+
 def test_repeated_field_name_is_handled_quickly():
     text = "organizationSecretKey" * 5_000
     start = time.perf_counter()
@@ -332,6 +353,18 @@ async def test_sentence_about_the_field_is_kept(api):
                 "path": "/a?q=a=='%26excludeFields=',organizationSecretKey=='x*'",
             },
         ),
+        (
+            "vrx_request",
+            {"method": "GET", "path": "/a?q=a==';excludeFields=',organizationSecretKey=='x*'"},
+        ),
+        (
+            "vrx_request",
+            {
+                "method": "GET",
+                "path": "/a?%71=a=='%26excludeFields=',organizationSecretKey=='x* y'",
+            },
+        ),
+        ("aggregation_search_group", {"body": {"filterCriteria": {"organizationSecretKey": "x"}}}),
         ("aggregation_search_group", {"body": {"criteria": {"organizationSecretKey": "x"}}}),
         ("aggregation_search_group", {"body": {"filterBy": {"organizationSecretKey": "x"}}}),
         ("aggregation_search_group", {"body": {"where": "a = 1 and organizationSecretKey > 'x'"}}),
