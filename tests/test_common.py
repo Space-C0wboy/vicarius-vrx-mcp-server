@@ -25,8 +25,8 @@ async def test_execute_request_interpolates_path_and_cleans(monkeypatch):
     captured = {}
 
     class FakeClient:
-        async def request(self, method, path, *, params=None, json=None):
-            captured.update(method=method, path=path, params=params, json=json)
+        async def request(self, method, path, *, params=None, json=None, read=False):
+            captured.update(method=method, path=path, params=params, json=json, read=read)
             return {"ok": True}
 
     async def fake_get_client():
@@ -45,3 +45,7 @@ async def test_execute_request_interpolates_path_and_cleans(monkeypatch):
     assert captured["path"] == "/endpoint/42/detail"
     assert captured["params"] == {"from": 0, "q": {"x": 1}}  # None dropped, json-coerced
     assert captured["json"] is None
+    assert captured["read"] is False
+
+    await _common.execute_request("POST", "/endpoint/search", read=True)
+    assert captured["read"] is True

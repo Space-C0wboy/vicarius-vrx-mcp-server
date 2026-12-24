@@ -39,7 +39,7 @@ def register(mcp: FastMCP, *, read_only: bool) -> None:
         softwareType: Annotated[str | None, Field(default=None, description="query param softwareType (str)")] = None,
         body: Annotated[Any | None, Field(default=None, description="JSON request body")] = None,
     ) -> Any:
-        return await execute_request("POST", "/patchManagement/patch", path_params={}, query={"q": q, "from": from_, "size": size, "patchIds": patchIds, "externalPatchIds": externalPatchIds, "softwareType": softwareType}, body=body)
+        return await execute_request("POST", "/patchManagement/patch", path_params={}, query={"q": q, "from": from_, "size": size, "patchIds": patchIds, "externalPatchIds": externalPatchIds, "softwareType": softwareType}, body=body, read=True)
 
     @mcp.tool(name="patch_management_cve_info", description="patch_management \u00b7 GET /patchManagement/patch/{patchId}/cveInfo \u2014 Returns CVE info for a specific patch Required: patchId, source. Allowed values: source=XPATCH|VICARIUS.")
     async def patch_management_cve_info(

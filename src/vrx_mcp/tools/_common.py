@@ -38,10 +38,13 @@ async def execute_request(
     path_params: dict[str, Any] | None = None,
     query: dict[str, Any] | None = None,
     body: Any | None = None,
+    read: bool = False,
 ) -> Any:
     """Interpolate path params, clean query/body, and dispatch via the shared client."""
     path = path_template.format(**(path_params or {}))
     cleaned_query = {k: coerce_json(v) for k, v in drop_none(query or {}).items()}
     cleaned_body = coerce_json(body) if body is not None else None
     client = await get_client()
-    return await client.request(method, path, params=cleaned_query or None, json=cleaned_body)
+    return await client.request(
+        method, path, params=cleaned_query or None, json=cleaned_body, read=read
+    )

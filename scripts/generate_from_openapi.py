@@ -297,10 +297,12 @@ def _emit_tool(op: Operation) -> str:
     lines.extend(sig)
     path_params_literal = "{" + ", ".join(path_map) + "}"
     query_literal = "{" + ", ".join(query_map) + "}"
+    # Tells the client that this non-GET is safe to retry.
+    read_arg = ", read=True" if op.method != "GET" and not op.mutating else ""
     lines.append(
         f"        return await execute_request({json.dumps(op.method)}, "
         f"{json.dumps(op.path)}, path_params={path_params_literal}, "
-        f"query={query_literal}, body={body_arg})"
+        f"query={query_literal}, body={body_arg}{read_arg})"
     )
     return "\n".join(lines)
 

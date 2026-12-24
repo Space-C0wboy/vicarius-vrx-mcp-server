@@ -29,4 +29,4 @@ def register(mcp: FastMCP, *, read_only: bool) -> None:
         includeFields: Annotated[Any | None, Field(default=None, description="query param includeFields (Any)")] = None,
         body: Annotated[Any | None, Field(default=None, description="JSON request body")] = None,
     ) -> Any:
-        return await execute_request("POST", "/patchPackageLinks/searchByFields", path_params={}, query={"from": from_, "size": size, "enabled": enabled, "addCount": addCount, "q": q, "sort": sort, "groupBy": groupBy, "includeFields": includeFields}, body=body)
+        return await execute_request("POST", "/patchPackageLinks/searchByFields", path_params={}, query={"from": from_, "size": size, "enabled": enabled, "addCount": addCount, "q": q, "sort": sort, "groupBy": groupBy, "includeFields": includeFields}, body=body, read=True)

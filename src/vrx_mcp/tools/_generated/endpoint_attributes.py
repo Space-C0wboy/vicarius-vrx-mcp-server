@@ -27,7 +27,7 @@ def register(mcp: FastMCP, *, read_only: bool) -> None:
         includeFields: Annotated[str | None, Field(default=None, description="query param includeFields (str)")] = None,
         body: Annotated[Any | None, Field(default=None, description="JSON request body")] = None,
     ) -> Any:
-        return await execute_request("POST", "/endpointAttributes/search", path_params={}, query={"q": q, "sort": sort, "group": group, "from": from_, "size": size, "includeFields": includeFields}, body=body)
+        return await execute_request("POST", "/endpointAttributes/search", path_params={}, query={"q": q, "sort": sort, "group": group, "from": from_, "size": size, "includeFields": includeFields}, body=body, read=True)
 
     @mcp.tool(name="endpoint_attributes_search_by_fields", description="endpoint_attributes \u00b7 POST /endpointAttributes/searchByFields \u2014 Get object by connection. Required: from, size, q.")
     async def endpoint_attributes_search_by_fields(
@@ -41,4 +41,4 @@ def register(mcp: FastMCP, *, read_only: bool) -> None:
         includeFields: Annotated[Any | None, Field(default=None, description="query param includeFields (Any)")] = None,
         body: Annotated[Any | None, Field(default=None, description="JSON request body")] = None,
     ) -> Any:
-        return await execute_request("POST", "/endpointAttributes/searchByFields", path_params={}, query={"from": from_, "size": size, "enabled": enabled, "addCount": addCount, "q": q, "sort": sort, "groupBy": groupBy, "includeFields": includeFields}, body=body)
+        return await execute_request("POST", "/endpointAttributes/searchByFields", path_params={}, query={"from": from_, "size": size, "enabled": enabled, "addCount": addCount, "q": q, "sort": sort, "groupBy": groupBy, "includeFields": includeFields}, body=body, read=True)

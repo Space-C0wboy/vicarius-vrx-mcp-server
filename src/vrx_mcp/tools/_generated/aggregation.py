@@ -32,7 +32,7 @@ def register(mcp: FastMCP, *, read_only: bool) -> None:
         group: Annotated[str | None, Field(default=None, description="query param group (str)")] = None,
         body: Annotated[Any | None, Field(default=None, description="JSON request body")] = None,
     ) -> Any:
-        return await execute_request("POST", "/aggregation/group", path_params={}, query={"metricActionName": metricActionName, "metricAnalyticsEventAction": metricAnalyticsEventAction, "q": q, "sort": sort, "sortOriginalModelFields": sortOriginalModelFields, "includeOriginalDoc": includeOriginalDoc, "includeOriginalDocIdOnly": includeOriginalDocIdOnly, "includeAllNestedAggregations": includeAllNestedAggregations, "from": from_, "size": size, "group": group}, body=body)
+        return await execute_request("POST", "/aggregation/group", path_params={}, query={"metricActionName": metricActionName, "metricAnalyticsEventAction": metricAnalyticsEventAction, "q": q, "sort": sort, "sortOriginalModelFields": sortOriginalModelFields, "includeOriginalDoc": includeOriginalDoc, "includeOriginalDocIdOnly": includeOriginalDocIdOnly, "includeAllNestedAggregations": includeAllNestedAggregations, "from": from_, "size": size, "group": group}, body=body, read=True)
 
     @mcp.tool(name="aggregation_search_group", description="aggregation \u00b7 POST /aggregation/searchGroup \u2014 Group objects by stuff. Required: objectName, q, from, size, group.")
     async def aggregation_search_group(
@@ -53,4 +53,4 @@ def register(mcp: FastMCP, *, read_only: bool) -> None:
         aggrUseMaxSize: Annotated[bool | None, Field(default=None, description="query param aggrUseMaxSize (bool)")] = None,
         body: Annotated[Any | None, Field(default=None, description="JSON request body")] = None,
     ) -> Any:
-        return await execute_request("POST", "/aggregation/searchGroup", path_params={}, query={"objectName": objectName, "q": q, "sort": sort, "includeOriginalDoc": includeOriginalDoc, "excludeFields": excludeFields, "includeFields": includeFields, "sumLastSubAggregationBuckets": sumLastSubAggregationBuckets, "subAggregationLevel": subAggregationLevel, "newParser": newParser, "minDocCount": minDocCount, "from": from_, "size": size, "group": group, "totalBy": totalBy, "aggrUseMaxSize": aggrUseMaxSize}, body=body)
+        return await execute_request("POST", "/aggregation/searchGroup", path_params={}, query={"objectName": objectName, "q": q, "sort": sort, "includeOriginalDoc": includeOriginalDoc, "excludeFields": excludeFields, "includeFields": includeFields, "sumLastSubAggregationBuckets": sumLastSubAggregationBuckets, "subAggregationLevel": subAggregationLevel, "newParser": newParser, "minDocCount": minDocCount, "from": from_, "size": size, "group": group, "totalBy": totalBy, "aggrUseMaxSize": aggrUseMaxSize}, body=body, read=True)

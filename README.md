@@ -154,7 +154,9 @@ matching records), and `serverResponseObject` (the array of records).
 **Rate limits:** the API allows **60 queries / 60 seconds per organization scope** and returns
 `HTTP 429` with an `X-Rate-Limit-Retry-After-Seconds` header when exceeded. The client
 automatically retries 429s (and transient 5xx/network errors) with backoff, honoring that
-header.
+header. A write is retried only on a 429 or when the connection could not be opened. After a
+timeout, a lost connection or a 5xx, vRx may already have applied it, so the error says so:
+check before you repeat it. `vrx_request` treats every method except GET as a write.
 
 ## Read-only mode
 

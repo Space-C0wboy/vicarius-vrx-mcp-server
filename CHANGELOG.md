@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fix: a write that times out, loses its connection or gets a 5xx is no longer sent again, which could create duplicates or mail an invitation twice. The error now says that the write may have been applied, and network errors name their type. Reads, 429s and failed connections are still retried.
 - Fix: a request body that contains the `[redacted]` placeholder from an earlier reply is refused. Before, reading a record and sending it back through an update tool sent the placeholder to vRx as the organization's secret key.
 - Security: the HTTP transport, when bound to `127.0.0.1` or `localhost`, now refuses a foreign `Host` or `Origin` on every supported Python and fastmcp version, so a web page can no longer reach the tools by DNS rebinding. Before, Python 3.10 (fastmcp 4.1.8) and older fastmcp versions had no such check. Behind a proxy or tunnel, set `FASTMCP_HTTP_ALLOWED_HOSTS` (see the README); `FASTMCP_HTTP_HOST_ORIGIN_PROTECTION=false` is ignored. Requires `fastmcp>=4.1.5,<5`.
 

@@ -101,6 +101,25 @@ def test_description_surfaces_required_params_and_enums(tmp_path):
     assert "Allowed values: softwareType=APP|OS." in code
 
 
+def test_only_read_posts_are_marked_read(tmp_path):
+    """The mark lets the client retry, so a write must never carry it."""
+    gen = _load_generator()
+    gen.generate(FIXTURE, tmp_path, tmp_path / "ENDPOINTS.md")
+    committed = ROOT / "src" / "vrx_mcp" / "tools" / "_generated"
+    for folder in (tmp_path, committed):
+        calls = [
+            line
+            for module in folder.glob("*.py")
+            for line in module.read_text(encoding="utf-8").splitlines()
+            if "await execute_request(" in line
+        ]
+        assert any("read=True" in line for line in calls)
+        for line in calls:
+            # Mutating tools sit one level deeper, under `if not read_only:`.
+            is_read_post = line.startswith("        return") and '("GET"' not in line
+            assert line.endswith(", read=True)") == is_read_post, line
+
+
 def test_generated_module_imports_and_registers(tmp_path):
     gen = _load_generator()
     gen.generate(FIXTURE, tmp_path, tmp_path / "ENDPOINTS.md")
