@@ -90,6 +90,29 @@ async def test_request_tool_accepts_percent_and_semicolon_in_ids(api, path):
     assert len(seen) == 1
 
 
+@pytest.mark.parametrize(
+    "value, sent",
+    [
+        (
+            [{"objectName": "A", "b": True, "c": None}],
+            ['[{"objectName": "A", "b": true, "c": null}]'],
+        ),
+        ('[{"objectName": "A"}]', ['[{"objectName": "A"}]']),
+        ({"objectName": "A"}, ['{"objectName": "A"}']),
+        ([], ["[]"]),
+    ],
+)
+async def test_objects_in_a_query_are_sent_as_json(api, value, sent):
+    seen, _ = api
+    query = {"searchQuerys": value, "ids": [1, 2], "none": []}
+    async with Client(build_server()) as mcp:
+        await mcp.call_tool("vulnerability_count", {"q": "", "searchQuerys": value})
+        await mcp.call_tool("vrx_request", {"method": "GET", "path": "/x", "query": query})
+    assert [r.url.params.get_list("searchQuerys") for r in seen] == [sent, sent]
+    assert seen[1].url.params.get_list("ids") == ["1", "2"]  # plain values stay repeated
+    assert "none" not in seen[1].url.params
+
+
 async def test_double_slash_path_stays_on_the_api(api):
     seen, _ = api
     async with Client(build_server()) as mcp:

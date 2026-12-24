@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json as jsonlib
 import logging
 import random
 import re
@@ -41,6 +42,20 @@ def _parse_retry_after(headers: httpx.Headers) -> float | None:
         except (ValueError, AttributeError):
             continue
     return None
+
+
+def _query_value(name: str, value: Any) -> Any:
+    """Encode objects in a query parameter as JSON; httpx would write them as Python text.
+
+    A list of plain values stays a list, which httpx sends as repeated parameters.
+    """
+    nested = isinstance(value, dict) or (
+        isinstance(value, list) and any(isinstance(v, (dict, list)) for v in value)
+    )
+    # httpx drops an empty list, but vRx requires these two. Other lists are optional filters.
+    if nested or (value == [] and name in ("searchQuerys", "searchQueries")):
+        return jsonlib.dumps(value)
+    return value
 
 
 def _check_path(path: str) -> None:
@@ -108,6 +123,8 @@ class VrxClient:
         repeatable = read or method.upper() == "GET"
         _check_path(path)
         refuse_secret_field(path, params, json)
+        if params:
+            params = {k: _query_value(k, v) for k, v in params.items()}
         url = self._config.base_url + path
         if self._client is None:
             await self.connect()
