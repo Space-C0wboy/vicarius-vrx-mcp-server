@@ -112,7 +112,10 @@ sets it for you on every request.
 
 ### Configuration
 
-Copy `.env.example` to `.env` and set:
+Set these as environment variables, or copy [`.env.example`](.env.example) to `.env` in the folder you start `vrx-mcp` from (or a
+parent of it). Environment variables win over the file. For Claude Desktop and other desktop clients, use the
+client's `env` block instead: their working folder is not predictable, so the file may not be found. The server logs at startup
+whether read-only mode is on.
 
 | Variable | Required | Default | Description |
 |----------|----------|---------|-------------|

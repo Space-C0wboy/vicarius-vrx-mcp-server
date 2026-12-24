@@ -5,10 +5,13 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass
 
-from dotenv import load_dotenv
+from dotenv import find_dotenv, load_dotenv
 
 from .errors import ConfigError
 
+# The working folder first; a plain load_dotenv() only looks upwards from this file, which is in
+# site-packages once installed. It stays as the fallback for a source checkout run from elsewhere.
+load_dotenv(find_dotenv(usecwd=True))
 load_dotenv()
 
 _TRUTHY = {"1", "true", "yes", "on"}

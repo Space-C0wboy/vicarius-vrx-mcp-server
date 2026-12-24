@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fix: a `.env` file in the folder you start `vrx-mcp` from (or a parent of it) is now found when the package is installed with pip or uv. Before, the search started in the install folder, so a `VRX_READ_ONLY=true` in the file could be missed without a word. The server now logs at startup whether read-only mode is on.
 - Fix: objects in a query parameter, such as `searchQuerys` on `vulnerability_count`, are sent as JSON. Before, they went out as Python text (`{'objectName': 'A'}`), and an empty `searchQuerys` was left out. Lists of plain values are still sent as repeated parameters.
 - Fix: a write that times out, loses its connection or gets a 5xx is no longer sent again, which could create duplicates or mail an invitation twice. The error now says that the write may have been applied, and network errors name their type. Reads, 429s and failed connections are still retried.
 - Fix: a request body that contains the `[redacted]` placeholder from an earlier reply is refused. Before, reading a record and sending it back through an update tool sent the placeholder to vRx as the organization's secret key.

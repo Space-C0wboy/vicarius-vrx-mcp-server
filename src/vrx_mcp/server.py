@@ -30,6 +30,9 @@ def build_server() -> FastMCP:
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
         stream=sys.stderr,
     )
+    logging.getLogger(__name__).info(
+        "Read-only mode is %s", "on" if config.read_only else "off: write tools are registered"
+    )
     mcp = FastMCP(name="vrx-mcp", instructions=_INSTRUCTIONS)
     register_all(mcp)
     return mcp
