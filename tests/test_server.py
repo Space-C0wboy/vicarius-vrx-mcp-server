@@ -31,3 +31,36 @@ def test_main_exits_2_on_config_error(monkeypatch):
 
     rc = main(["--transport", "stdio"])
     assert rc == 2
+
+
+@pytest.mark.parametrize(
+    ("headers", "status"),
+    [
+        ({}, 404),
+        ({"Host": "attacker.example"}, 421),
+        ({"Origin": "http://attacker.example"}, 403),
+    ],
+)
+def test_http_transport_refuses_foreign_host_and_origin(monkeypatch, headers, status):
+    # DNS rebinding: a web page can point its own hostname at 127.0.0.1 and call the tools.
+    import fastmcp
+    import uvicorn
+    from starlette.testclient import TestClient
+
+    from vrx_mcp.server import main
+
+    monkeypatch.setenv("VRX_API_KEY", "k")
+    monkeypatch.setenv("VRX_BASE_URL", "https://x.vicarius.cloud/vicarius-external-data-api")
+    # The default before fastmcp 4.2.9, which is what Python 3.10 installs.
+    monkeypatch.setattr(fastmcp.settings, "http_host_origin_protection", False)
+    apps = []
+
+    async def serve(self, sockets=None):
+        apps.append(self.config.app)
+
+    monkeypatch.setattr(uvicorn.Server, "serve", serve)
+    assert main(["--transport", "http", "--host", "127.0.0.1"]) == 0
+
+    client = TestClient(apps[0], base_url="http://127.0.0.1:8765")
+    # An unknown path answers 404 only when the request got past the guard.
+    assert client.get("/unknown", headers=headers).status_code == status

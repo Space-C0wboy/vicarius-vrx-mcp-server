@@ -6,6 +6,7 @@ import argparse
 import logging
 import sys
 
+import fastmcp
 from fastmcp import FastMCP
 
 from .client import shutdown_client
@@ -56,6 +57,8 @@ def main(argv: list[str] | None = None) -> int:
                 transport="http",
                 host=args.host or config.http_host,
                 port=args.port or config.http_port,
+                # Off by default before fastmcp 4.2.9; "auto" stops DNS rebinding on loopback.
+                host_origin_protection=fastmcp.settings.http_host_origin_protection or "auto",
             )
     finally:
         import asyncio
