@@ -1,11 +1,11 @@
 [project]
 name = "vrx-mcp"
-version = "0.2.0"
+version = "0.2.1"
 description = "Unofficial MCP server for the Vicarius vRx External Data API"
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
-authors = [{ name = "McLeod Software" }]
+authors = [{ name = "Kierston Grantham", email = "Space-C0wboy@users.noreply.github.com" }]
 keywords = [
     "mcp",
     "model-context-protocol",
