@@ -137,7 +137,7 @@ class VrxClient:
             if response.status_code >= 400:
                 try:
                     body: Any = redact(response.json())
-                except ValueError:
+                except (ValueError, RecursionError):
                     body = redact(response.text)
                 message = (
                     body.get("message") or body.get("error") or str(body)
@@ -148,7 +148,7 @@ class VrxClient:
 
             try:
                 return redact(response.json())
-            except ValueError:
+            except (ValueError, RecursionError):
                 return redact(response.text)
 
         raise VrxAPIError(0, "Max retries exceeded")  # pragma: no cover

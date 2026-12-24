@@ -1,6 +1,7 @@
 """Security regressions, driven through the MCP client like a real caller."""
 
 import json
+import time
 
 import httpx
 import pytest
@@ -10,6 +11,7 @@ from fastmcp.exceptions import ToolError
 import vrx_mcp.client as client_mod
 from vrx_mcp.config import get_config, reset_config_cache
 from vrx_mcp.errors import ConfigError
+from vrx_mcp.redact import redact, refuse_secret_field
 from vrx_mcp.server import build_server
 
 _BASE = "https://x.vicarius.cloud/vicarius-external-data-api"
@@ -164,6 +166,13 @@ _PAIR = {"key": "organizationSecretKey", "value": "leak-me"}
                 "t": {"columns": [{"name": "organizationSecretKey"}], "rows": [["leak-me"]]},
             }
         ),
+        json.dumps(
+            {"note": "HOST01", "includeFields": ["organizationSecretKey"], "rows": [["leak-me"]]}
+        ),
+        json.dumps({"note": "HOST01", "keys": ["organizationSecretKey"], "values": ["leak-me"]}),
+        json.dumps(
+            {"note": "HOST01", "columnNames": ["organizationSecretKey"], "rows": [["leak-me"]]}
+        ),
         json.dumps({"note": "HOST01", "organization": {"id": 1, "secretKey": "leak-me"}}),
         json.dumps({"note": "HOST01", "organizations": [{"secret_key": "leak-me"}]}),
         json.dumps(
@@ -190,6 +199,9 @@ _PAIR = {"key": "organizationSecretKey", "value": "leak-me"}
         "pair-value-first",
         "table",
         "table-object-columns",
+        "include-fields-and-rows",
+        "keys-and-values",
+        "table-other-name",
         "nested-in-organization",
         "nested-in-list",
         "nested-in-string",
@@ -251,6 +263,25 @@ async def test_reply_echoing_a_field_list_keeps_its_data(api, name, fields):
     assert "leak-me" not in str(result)
 
 
+@pytest.mark.parametrize("status", [200, 400])
+@pytest.mark.parametrize("wrap", ["{}", '{{"organizationSecretKey": "leak-me", "a": {}}}'])
+async def test_reply_nested_too_deeply_is_withheld(api, status, wrap):
+    _, respond = api
+    text = wrap.format("[" * 100_000 + '"leak-me"' + "]" * 100_000)
+    respond(httpx.Response(status, text=text))
+    async with Client(build_server()) as mcp:
+        result = await mcp.call_tool("endpoint_vulnerability_filter", {}, raise_on_error=False)
+    assert "leak-me" not in str(result) and "nested too deeply" in str(result)
+
+
+def test_repeated_field_name_is_handled_quickly():
+    text = "organizationSecretKey" * 5_000
+    start = time.perf_counter()
+    redact(text)
+    refuse_secret_field("/a", None, {"text": text + " x"})
+    assert time.perf_counter() - start < 2
+
+
 async def test_sentence_about_the_field_is_kept(api):
     _, respond = api
     respond(httpx.Response(400, json={"message": "Unknown field 'organizationSecretKey' in q"}))
@@ -290,6 +321,20 @@ async def test_sentence_about_the_field_is_kept(api):
         ("aggregation_search_group", {"body": {"sort": [{"organizationSecretKey": "asc"}]}}),
         ("aggregation_search_group", {"body": {"groupBy": "count of organizationSecretKey"}}),
         ("aggregation_search_group", {"body": {"x": "terms(organizationSecretKey)"}}),
+        ("aggregation_search_group", {"q": "note=='about organizationSecretKey'"}),
+        ("aggregation_search_group", {"q": "a=in=('=');organizationSecretKey=='x*'"}),
+        ("aggregation_search_group", {"q": "a=='\\'=';organizationSecretKey=='x*'"}),
+        ("aggregation_search_group", {"q": "a==%27;organizationSecretKey==x*;b==%27"}),
+        (
+            "vrx_request",
+            {
+                "method": "GET",
+                "path": "/a?q=a=='%26excludeFields=',organizationSecretKey=='x*'",
+            },
+        ),
+        ("aggregation_search_group", {"body": {"criteria": {"organizationSecretKey": "x"}}}),
+        ("aggregation_search_group", {"body": {"filterBy": {"organizationSecretKey": "x"}}}),
+        ("aggregation_search_group", {"body": {"where": "a = 1 and organizationSecretKey > 'x'"}}),
     ],
 )
 async def test_request_that_asks_for_the_secret_by_name_is_refused(api, tool, args):
@@ -316,7 +361,6 @@ async def test_request_that_asks_for_the_secret_by_name_is_refused(api, tool, ar
             },
         ),
         ("aggregation_group", {"body": {"text": "Rotates the organizationSecretKey, weekly."}}),
-        ("aggregation_search_group", {"q": "note=='about organizationSecretKey'"}),
     ],
 )
 async def test_excluding_setting_or_mentioning_the_secret_is_allowed(api, tool, args):

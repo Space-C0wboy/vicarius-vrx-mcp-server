@@ -9,8 +9,9 @@ from urllib.parse import unquote
 
 MASK = "[redacted]"
 _WITHHELD = "[redacted: this text names organizationSecretKey and could not be masked in place]"
+_TOO_DEEP = "[redacted: this reply is nested too deeply to check]"
 
-_NAME = r"organi[sz]ations?[\W_]{0,3}secret[\W_]{0,3}key\w*"
+_NAME = r"organi[sz]ations?[\W_]{0,3}secret[\W_]{0,3}key\w{0,40}"
 _NAMED = re.compile(_NAME, re.IGNORECASE)
 # A value that is only the field's name, with or without a path in front.
 _ONLY_NAME = re.compile(rf"\s*[\w.$\[\]/-]*{_NAME}[\])]*\s*", re.IGNORECASE)
@@ -24,12 +25,13 @@ _BLOCK_VALUE = re.compile(rf"{_ASSIGNED}[\[{{|>]", re.IGNORECASE)
 _DATA = re.compile(
     rf"[{{<|\\\t\r\n]|&(?:lt|gt|quot|#\w+);|%[0-9a-f]{{2}}|=\W{{0,3}}{_NAME}", re.IGNORECASE
 )
-_COLUMNS = re.compile(r"col(?:umn)?s|headers?|fields", re.IGNORECASE)
+_COLUMNS = re.compile(r"col(?:umn)?s|headers?", re.IGNORECASE)
 # Request arguments that select data by a field: any mention of the secret in them counts.
 _SELECTS = re.compile(
-    r"q|group|sort\w*|\w*(?:filters?|quer(?:y|ies|ys)|(?:group|total|order)_?by)", re.IGNORECASE
+    r"q|group|where|having|search|criteria|conditions?|sort\w*|aggregat\w*"
+    r"|\w*(?:filters?|quer(?:y|ies|ys)|(?:filter|group|total|order)_?by\w*)",
+    re.IGNORECASE,
 )
-_QUOTED_OPERAND = re.compile(r"""(?<==)\s*(?:'[^']*'|"[^"]*")""")
 
 
 def fully_unquote(text: str) -> str:
@@ -53,6 +55,8 @@ def _redact_text(text: str) -> str:
             parsed = json.loads(text)
             clean = redact(parsed)
             return json.dumps(clean, ensure_ascii=False) if named or clean != parsed else text
+        except RecursionError:
+            return _TOO_DEEP
         except ValueError:
             pass
     if not named or _names_field(text):
@@ -60,6 +64,8 @@ def _redact_text(text: str) -> str:
     try:  # one JSON document per line
         lines = [json.loads(line) for line in text.splitlines() if line.strip()]
         return "\n".join(json.dumps(redact(line), ensure_ascii=False) for line in lines)
+    except RecursionError:
+        return _TOO_DEEP
     except ValueError:
         pass
     unassigned = _NAMED.search(_ASSIGNMENT.sub("", text))
@@ -76,23 +82,32 @@ def _lists_field(columns: Any) -> bool:
     )
 
 
+def _holds_bare_values(rows: Any) -> bool:
+    """Whether a list has a value in it that no key names and that is not the field's own name."""
+    return (
+        isinstance(rows, list)
+        and any(not isinstance(row, dict) and not _names_field(row) for row in rows)
+        and not _lists_field(rows)
+    )
+
+
 def redact(value: Any, parent: str = "") -> Any:
     """Mask the secret in a parsed reply or a text; ``parent`` is the key the value was under."""
     if isinstance(value, dict):
-        # {"key": "organizationSecretKey", "value": ...}: everything beside the name may be it,
-        # unless the reply only repeats which fields were asked for.
-        paired = any(
-            _names_field(v) and k.lower() not in ("excludefields", "includefields")
-            for k, v in value.items()
-        )
+        echo = ("excludefields", "includefields")  # a reply may repeat which fields were asked for
+        # {"key": "organizationSecretKey", "value": ...}: everything beside the name may be it.
+        paired = any(_names_field(v) and k.lower() not in echo for k, v in value.items())
         # {"columns": ["organizationSecretKey"], "rows": [["..."]]}: so may any list beside it.
         table = any(_COLUMNS.fullmatch(k) and _lists_field(v) for k, v in value.items())
+        # Under any other name, only lists of bare values: objects still carry their field names.
+        named_beside = any(map(_lists_field, value.values()))
 
         def holds_secret(k: str, v: Any) -> bool:
             return (
                 _NAMED.search(f"{parent}.{k}") is not None  # also {"organization": {"secretKey"
                 or (paired and not _names_field(v))
                 or (table and isinstance(v, list) and not _COLUMNS.fullmatch(k))
+                or (named_beside and k.lower() not in echo and _holds_bare_values(v))
             )
 
         return {k: MASK if holds_secret(k, v) else redact(v, k) for k, v in value.items()}
@@ -117,10 +132,10 @@ def _asks_for_secret(value: Any, key: str = "", selects: bool = False) -> bool:
         return any(_asks_for_secret(v, key, selects) for v in value)
     if not isinstance(value, str):
         return False
-    if selects:
-        return _NAMED.search(_QUOTED_OPERAND.sub("", value)) is not None
-    # Elsewhere a sentence may mention the field; a name or an expression has no spaces.
     mentioned = _NAMED.search(value) is not None
+    if selects:  # a quoted mention counts too: where a string ends depends on the server's parser
+        return mentioned
+    # Elsewhere a sentence may mention the field; a name or an expression has no spaces.
     return _names_field(value) or (mentioned and re.search(r"\s", value.strip()) is None)
 
 
@@ -131,7 +146,12 @@ def refuse_secret_field(path: str, params: dict[str, Any] | None, body: Any) -> 
     filter could be used to guess it. Setting it in a body, or excluding it, is fine.
     """
     route, _, query = path.partition("?")
-    pairs = [part.partition("=")[::2] for part in re.split("[&;]", fully_unquote(query))]
+    # Split before decoding as well: an encoded "&" inside a value must not hide the rest of it.
+    pairs = [
+        part.partition("=")[::2]
+        for text in (query, fully_unquote(query))
+        for part in re.split("[&;]", text)
+    ]
     pairs += (params or {}).items()
     if (
         _NAMED.search(fully_unquote(route))
