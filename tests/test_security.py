@@ -339,6 +339,13 @@ def test_repeated_field_name_is_handled_quickly():
     assert time.perf_counter() - start < 2
 
 
+def test_long_backslash_run_is_handled_quickly():
+    text = "\\" * 100_000
+    start = time.perf_counter()
+    assert redact(text) == text
+    assert time.perf_counter() - start < 2
+
+
 async def test_sentence_about_the_field_is_kept(api):
     _, respond = api
     respond(httpx.Response(400, json={"message": "Unknown field 'organizationSecretKey' in q"}))

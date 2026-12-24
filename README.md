@@ -78,8 +78,9 @@ See [`docs/ENDPOINTS.md`](docs/ENDPOINTS.md) for the **full tool ↔ method ↔ 
   field, mentions it anywhere in a filter, or has it as a query parameter is refused. So is a request body that still contains the
   `[redacted]` placeholder: leave that field out when you send a record back. Text that names the field next to anything but
   everyday words is withheld whole. Not reliably caught: a value written before `organizationSecretKey=` on
-  the same line, a table whose header row is an object, and cut-off JSON that only says `secretKey` inside
-  `organization`.
+  the same line, or on the line before or after it when something else follows the `=` or `:`; a table whose
+  header row is an object; and, inside `organization`, cut-off JSON that only says `secretKey` or a pair such as
+  `{"key": "secretKey", "value": ...}`.
 
 ## Quick start
 

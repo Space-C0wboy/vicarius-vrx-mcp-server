@@ -30,7 +30,8 @@ _PLAIN_WORDS = frozenset(
     " unknown unrecognized unsupported value was with".split()
 )
 # A JSON escape of a printable character, which can hide the name: organization\u0053ecretKey.
-_ESCAPE = re.compile(r"\\+u00([2-7][0-9a-f])", re.IGNORECASE)
+# The lookbehind keeps a long run of backslashes from being scanned again from each one.
+_ESCAPE = re.compile(r"(?<!\\)\\+u00([2-7][0-9a-f])", re.IGNORECASE)
 _ORGANIZATION = re.compile(r"organi[sz]ations?$", re.IGNORECASE)
 _SECRET_KEY = re.compile(r"secret[\W_]{0,3}key", re.IGNORECASE)
 _COLUMNS = re.compile(r"column|cols$|header|^fields$", re.IGNORECASE)
