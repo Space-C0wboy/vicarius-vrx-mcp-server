@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import random
+import re
 from typing import Any
 
 import httpx
@@ -12,6 +13,7 @@ import httpx
 from . import __version__
 from .config import Config, get_config
 from .errors import VrxAPIError
+from .redact import fully_unquote, redact, refuse_secret_field
 
 logger = logging.getLogger(__name__)
 
@@ -36,6 +38,18 @@ def _parse_retry_after(headers: httpx.Headers) -> float | None:
         except (ValueError, AttributeError):
             continue
     return None
+
+
+def _check_path(path: str) -> None:
+    """Reject a path that could leave the API: every request carries the API key.
+
+    A server may decode a path more than once or drop ``;params`` before it resolves dots,
+    so the check looks at the fully decoded path, without them.
+    """
+    decoded = fully_unquote(re.split(r"[?#]", path, maxsplit=1)[0])
+    segments = [re.split(r"[;?#]", s, maxsplit=1)[0] for s in re.split(r"[/\\]", decoded)]
+    if not path.startswith("/") or "." in segments or ".." in segments:
+        raise ValueError("path must start with '/' and must not contain '.' or '..' segments")
 
 
 class VrxClient:
@@ -85,6 +99,9 @@ class VrxClient:
         params: dict[str, Any] | None = None,
         json: Any | None = None,
     ) -> Any:
+        _check_path(path)
+        refuse_secret_field(path, params, json)
+        url = self._config.base_url + path
         if self._client is None:
             await self.connect()
         assert self._client is not None
@@ -99,9 +116,7 @@ class VrxClient:
                 next_backoff = None
 
             try:
-                response = await self._client.request(
-                    method.upper(), path, params=params, json=json
-                )
+                response = await self._client.request(method.upper(), url, params=params, json=json)
             except httpx.HTTPError as e:
                 if attempt == _MAX_RETRIES - 1:
                     raise VrxAPIError(0, f"Network error: {e}") from e
@@ -121,9 +136,9 @@ class VrxClient:
 
             if response.status_code >= 400:
                 try:
-                    body: Any = response.json()
-                except ValueError:
-                    body = response.text
+                    body: Any = redact(response.json())
+                except (ValueError, RecursionError):
+                    body = redact(response.text)
                 message = (
                     body.get("message") or body.get("error") or str(body)
                     if isinstance(body, dict)
@@ -132,9 +147,9 @@ class VrxClient:
                 raise VrxAPIError(response.status_code, message, body)
 
             try:
-                return response.json()
-            except ValueError:
-                return response.text
+                return redact(response.json())
+            except (ValueError, RecursionError):
+                return redact(response.text)
 
         raise VrxAPIError(0, "Max retries exceeded")  # pragma: no cover
 

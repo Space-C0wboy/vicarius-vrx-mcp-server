@@ -12,6 +12,7 @@ from .errors import ConfigError
 load_dotenv()
 
 _TRUTHY = {"1", "true", "yes", "on"}
+_FALSY = {"", "0", "false", "no", "off"}
 
 
 @dataclass(frozen=True)
@@ -31,6 +32,10 @@ class Config:
         if not api_key:
             raise ConfigError("VRX_API_KEY is required. Set it in your environment or .env file.")
 
+        if any(ord(c) < 32 or ord(c) == 127 for c in api_key):
+            # httpx quotes an illegal header value in its error, which would expose the key.
+            raise ConfigError("VRX_API_KEY contains a control character (line break?).")
+
         base_url = os.getenv("VRX_BASE_URL", "").strip().rstrip("/")
         if not base_url:
             raise ConfigError(
@@ -44,7 +49,11 @@ class Config:
             )
 
         auth_header = os.getenv("VRX_AUTH_HEADER", "vicarius-token").strip() or "vicarius-token"
-        read_only = os.getenv("VRX_READ_ONLY", "false").strip().lower() in _TRUTHY
+        read_only_raw = os.getenv("VRX_READ_ONLY", "false").strip().lower()
+        if read_only_raw not in _TRUTHY | _FALSY:
+            # A typo must not silently register the write tools.
+            raise ConfigError(f"VRX_READ_ONLY must be true or false (got {read_only_raw!r})")
+        read_only = read_only_raw in _TRUTHY
 
         try:
             timeout = float(os.getenv("VRX_TIMEOUT", "60"))

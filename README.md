@@ -73,6 +73,10 @@ See [`docs/ENDPOINTS.md`](docs/ENDPOINTS.md) for the **full tool ↔ method ↔ 
   without a dedicated tool. In read-only mode it rejects every non-GET method.
 - **Read-only safety is enforced at two layers** — mutating tools are never registered in
   read-only mode, *and* `vrx_request` independently refuses mutations.
+- **`organizationSecretKey` stays out of the output** — it is masked in results and errors. Text that
+  cannot be masked in place, such as XML, is withheld. A request that groups, sorts or filters by that
+  field, mentions it anywhere in a filter, or has it as a query parameter is refused. Not reliably caught: CSV, SQL text, tables with a header row, and cut-off JSON
+  inside a string.
 
 ## Quick start
 
@@ -114,7 +118,7 @@ Copy `.env.example` to `.env` and set:
 | `VRX_API_KEY` | **yes** | — | Your vRx API key (Settings → api → Create Integration) |
 | `VRX_BASE_URL` | **yes** | — | Full API base URL, e.g. `https://<dashboard>.vicarius.cloud/vicarius-external-data-api`. **No default** — the server fails fast if unset (no tenant is hardcoded) |
 | `VRX_AUTH_HEADER` | no | `vicarius-token` | Header name carrying the API key |
-| `VRX_READ_ONLY` | no | `false` | When true, no mutating tools are registered and `vrx_request` rejects non-GET requests |
+| `VRX_READ_ONLY` | no | `false` | When true, no mutating tools are registered and `vrx_request` rejects non-GET requests. An unrecognised value is a startup error |
 | `VRX_TIMEOUT` | no | `60` | Request timeout in seconds |
 | `LOG_LEVEL` | no | `INFO` | Logging level (logs go to stderr) |
 | `MCP_HTTP_HOST` / `MCP_HTTP_PORT` | no | `127.0.0.1:8765` | HTTP transport bind |
