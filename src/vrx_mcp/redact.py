@@ -21,10 +21,18 @@ _ASSIGNED = (
 # The rest of the line goes: where a value ends can't be told in broken or free text.
 _ASSIGNMENT = re.compile(rf"({_ASSIGNED})[^\r\n]+", re.IGNORECASE)
 _BLOCK_VALUE = re.compile(rf"{_ASSIGNED}[\[{{|>]", re.IGNORECASE)
-# Signs that the text is data, not a sentence that mentions the field.
-_DATA = re.compile(
-    rf"[{{<|\\\t\r\n]|&(?:lt|gt|quot|#\w+);|%[0-9a-f]{{2}}|=\W{{0,3}}{_NAME}", re.IGNORECASE
+# The only words that may stand beside the name in a text that is kept: others may be the value.
+_PLAIN_WORDS = frozenset(
+    "a allowed an and argument at attribute be blank body by cannot column could does"
+    " duplicate empty error exist expected field filter for found group has in invalid is it"
+    " key missing must name no not null object of on or organization parameter path property"
+    " query q read request required search should sort supported the this to unexpected"
+    " unknown unrecognized unsupported value was with".split()
 )
+# A JSON escape of a printable character, which can hide the name: organization\u0053ecretKey.
+_ESCAPE = re.compile(r"\\+u00([2-7][0-9a-f])", re.IGNORECASE)
+_ORGANIZATION = re.compile(r"organi[sz]ations?$", re.IGNORECASE)
+_SECRET_KEY = re.compile(r"secret[\W_]{0,3}key", re.IGNORECASE)
 _COLUMNS = re.compile(r"column|cols$|header|^fields$", re.IGNORECASE)
 # Request arguments that select data by a field: any mention of the secret in them counts.
 _SELECTS = re.compile(
@@ -50,12 +58,19 @@ def _names_field(value: Any) -> bool:
     return isinstance(value, str) and _ONLY_NAME.fullmatch(value) is not None
 
 
-def _redact_text(text: str) -> str:
-    named = _NAMED.search(text)
+def _is_plain_mention(text: str) -> bool:
+    """Whether a text that names the field has only everyday words beside the name."""
+    words = _NAMED.sub("", text).lower().split()
+    return all(word.strip("'\"`.,;:()") in _PLAIN_WORDS | {""} for word in words)
+
+
+def _redact_text(text: str, parent: str, inside: bool) -> str:
+    unescaped = _ESCAPE.sub(lambda m: chr(int(m[1], 16)), text)
+    named = _NAMED.search(unescaped)
     if named or text.lstrip()[:1] in ("{", "["):
         try:
             parsed = json.loads(text)
-            clean = redact(parsed)
+            clean = redact(parsed, parent, inside)
             return json.dumps(clean, ensure_ascii=False) if named or clean != parsed else text
         except RecursionError:
             return _TOO_DEEP
@@ -70,8 +85,9 @@ def _redact_text(text: str) -> str:
         return _TOO_DEEP
     except ValueError:
         pass
+    text = unescaped
     unassigned = _NAMED.search(_ASSIGNMENT.sub("", text))
-    if _BLOCK_VALUE.search(text) or (unassigned and _DATA.search(text)):
+    if _BLOCK_VALUE.search(text) or (unassigned and not _is_plain_mention(text)):
         return _WITHHELD
     return _ASSIGNMENT.sub(rf"\1{MASK}", text)
 
@@ -93,8 +109,12 @@ def _holds_bare_values(rows: Any) -> bool:
     )
 
 
-def redact(value: Any, parent: str = "") -> Any:
-    """Mask the secret in a parsed reply or a text; ``parent`` is the key the value was under."""
+def redact(value: Any, parent: str = "", inside: bool = False) -> Any:
+    """Mask the secret in a parsed reply or a text.
+
+    ``parent`` is the key the value was under, ``inside`` whether an organization is further up.
+    """
+    inside = inside or _ORGANIZATION.search(parent) is not None
     if isinstance(value, dict):
         echo = ("excludefields", "includefields")  # a reply may repeat which fields were asked for
         # {"key": "organizationSecretKey", "value": ...}: everything beside the name may be it.
@@ -108,19 +128,29 @@ def redact(value: Any, parent: str = "") -> Any:
         )
 
         def holds_secret(k: str, v: Any) -> bool:
+            path = f"{parent}.{k}"
             return (
-                _NAMED.search(f"{parent}.{k}") is not None  # also {"organization": {"secretKey"
+                _NAMED.search(path) is not None  # also {"organization": {"secretKey"
+                or (inside and _SECRET_KEY.search(path) is not None)
                 or (paired and not _names_field(v))
                 or (table and isinstance(v, list) and not _COLUMNS.search(k))
                 or (named_beside and k.lower() not in echo and _holds_bare_values(v))
             )
 
-        return {k: MASK if holds_secret(k, v) else redact(v, k) for k, v in value.items()}
+        return {k: MASK if holds_secret(k, v) else redact(v, k, inside) for k, v in value.items()}
     if isinstance(value, list):
         paired = any(map(_names_field, value))
-        return [MASK if paired and not _names_field(v) else redact(v, parent) for v in value]
+        # [["organizationSecretKey"], ["..."]]: a header row, so any other row may hold it.
+        header = any(map(_lists_field, value))
+        return [
+            MASK
+            if (paired and not _names_field(v))
+            or (header and isinstance(v, list) and not _lists_field(v))
+            else redact(v, parent, inside)
+            for v in value
+        ]
     if isinstance(value, str):
-        return _redact_text(value)
+        return _redact_text(value, parent, inside)
     return value
 
 

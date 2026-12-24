@@ -205,6 +205,10 @@ _PAIR = {"key": "organizationSecretKey", "value": "leak-me"}
         ),
         json.dumps({"note": "HOST01", "organization": {"id": 1, "secretKey": "leak-me"}}),
         json.dumps({"note": "HOST01", "organizations": [{"secret_key": "leak-me"}]}),
+        json.dumps({"note": "HOST01", "organization": {"a": [{"b": {"secretKey": "leak-me"}}]}}),
+        json.dumps({"note": "HOST01", "organization": {"secret": {"key": "leak-me"}}}),
+        json.dumps({"note": "HOST01", "organization": json.dumps({"secretKey": "leak-me"})}),
+        '{"note": "HOST01",\n "organization\\u0053ecretKey": "leak-me",\n "x": "cut',
         json.dumps(
             {"raw": json.dumps({"n": "HOST01", "organization": {"id": 1, "secretKey": "leak-me"}})}
         ),
@@ -236,6 +240,10 @@ _PAIR = {"key": "organizationSecretKey", "value": "leak-me"}
         "table-other-name",
         "nested-in-organization",
         "nested-in-list",
+        "nested-deeper",
+        "nested-split-name",
+        "string-in-organization",
+        "truncated-escaped-name",
         "nested-in-string",
         "list-pair",
         "json-in-string",
@@ -274,6 +282,11 @@ async def test_organization_secret_is_masked_in_every_shape(api, status, text):
         "host,organizationSecretKey\nHOST01,leak-me",
         "Pair(value=leak-me, key=organizationSecretKey)",
         "organizationSecretKey: |\n  first\n  leak-me",
+        "INSERT INTO org (id, organizationSecretKey) VALUES (1, 'leak-me')",
+        "SELECT 'leak-me' AS organizationSecretKey",
+        "leak-me is the organizationSecretKey",
+        '[["host", "organizationSecretKey"], ["HOST01", "leak-me"]]',
+        json.dumps({"rows": [["organizationSecretKey"], ["leak-me"], ["leak-me"]]}),
     ],
 )
 async def test_text_that_cannot_be_masked_in_place_is_withheld(api, status, text):

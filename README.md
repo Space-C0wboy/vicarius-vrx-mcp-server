@@ -76,8 +76,10 @@ See [`docs/ENDPOINTS.md`](docs/ENDPOINTS.md) for the **full tool ↔ method ↔ 
 - **`organizationSecretKey` stays out of the output** — it is masked in results and errors. Text that
   cannot be masked in place, such as XML, is withheld. A request that groups, sorts or filters by that
   field, mentions it anywhere in a filter, or has it as a query parameter is refused. So is a request body that still contains the
-  `[redacted]` placeholder: leave that field out when you send a record back. Not reliably caught: CSV, SQL text, tables with a header row, and cut-off JSON
-  inside a string.
+  `[redacted]` placeholder: leave that field out when you send a record back. Text that names the field next to anything but
+  everyday words is withheld whole. Not reliably caught: a value written before `organizationSecretKey=` on
+  the same line, a table whose header row is an object, and cut-off JSON that only says `secretKey` inside
+  `organization`.
 
 ## Quick start
 

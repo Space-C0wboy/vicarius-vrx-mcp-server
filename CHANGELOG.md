@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Security: `organizationSecretKey` is now also masked or withheld in SQL text, in free text that puts the value before the name, in a table given as a list of rows with a header row, in cut-off JSON that escapes the name (`organization\u0053ecretKey`), and as `secretKey` at any depth inside `organization`. A text that names the field next to anything but everyday words is withheld whole, so some harmless descriptions are too.
 - Fix: a `.env` file in the folder you start `vrx-mcp` from (or a parent of it) is now found when the package is installed with pip or uv. Before, the search started in the install folder, so a `VRX_READ_ONLY=true` in the file could be missed without a word. The server now logs at startup whether read-only mode is on.
 - Fix: objects in a query parameter, such as `searchQuerys` on `vulnerability_count`, are sent as JSON. Before, they went out as Python text (`{'objectName': 'A'}`), and an empty `searchQuerys` was left out. Lists of plain values are still sent as repeated parameters.
 - Fix: a write that times out, loses its connection or gets a 5xx is no longer sent again, which could create duplicates or mail an invitation twice. The error now says that the write may have been applied, and network errors name their type. Reads, 429s and failed connections are still retried.
