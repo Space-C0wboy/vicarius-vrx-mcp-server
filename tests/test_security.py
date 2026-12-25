@@ -419,6 +419,20 @@ async def test_sentence_about_the_field_is_kept(api):
         ("aggregation_search_group", {"body": {"criteria": {"organizationSecretKey": "x"}}}),
         ("aggregation_search_group", {"body": {"filterBy": {"organizationSecretKey": "x"}}}),
         ("aggregation_search_group", {"body": {"where": "a = 1 and organizationSecretKey > 'x'"}}),
+        (
+            "vrx_request",
+            {"method": "GET", "path": "/a?q=organization\\u0053ecretKey=='x*'"},
+        ),
+        ("endpoint_vulnerability_count", {"searchQuerys": ['{"organization\\u0053ecretKey":"x"}']}),
+        (
+            "aggregation_search_group",
+            {"body": {"where": '{"organization\\u0053ecretKey":"x"}'}},
+        ),
+        # An escaped space must not turn an expression into a sentence, which is allowed.
+        (
+            "vrx_request",
+            {"method": "PUT", "path": "/a", "body": {"a": "organizationSecretKey=='\\u0020'"}},
+        ),
     ],
 )
 async def test_request_that_asks_for_the_secret_by_name_is_refused(api, tool, args):
