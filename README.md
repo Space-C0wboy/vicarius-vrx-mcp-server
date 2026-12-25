@@ -70,7 +70,8 @@ See [`docs/ENDPOINTS.md`](docs/ENDPOINTS.md) for the **full tool ↔ method ↔ 
 - **Aggregation tools** (`aggregation_group`, `aggregation_search_group`) power grouped/rollup
   queries (e.g. count of active CVEs grouped by vulnerability).
 - **`vrx_request` escape hatch** issues an arbitrary request against the API for any endpoint
-  without a dedicated tool. In read-only mode it rejects every non-GET method.
+  without a dedicated tool. In read-only mode it rejects every non-GET method. `query` must be an object,
+  and is refused when `path` already has a query string, so no filter is dropped unnoticed.
 - **Read-only safety is enforced at two layers** — mutating tools are never registered in
   read-only mode, *and* `vrx_request` independently refuses mutations.
 - **`organizationSecretKey` stays out of the output** — it is masked in results and errors. Text that

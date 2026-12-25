@@ -34,8 +34,12 @@ async def _do_request(
     cleaned_query = None
     if query:
         coerced = coerce_json(query)
-        if isinstance(coerced, dict):
-            cleaned_query = {k: coerce_json(v) for k, v in drop_none(coerced).items()}
+        if not isinstance(coerced, dict):
+            raise ValueError('query must be an object, such as {"size": 100}')
+        # None, not {}: httpx replaces a query string in the path with an empty dict.
+        cleaned_query = {k: coerce_json(v) for k, v in drop_none(coerced).items()} or None
+    if cleaned_query and "?" in path:
+        raise ValueError("put the parameters in query or in the path's query string, not both")
     cleaned_body = coerce_json(body) if body is not None else None
     client = await get_client()
     return await client.request(method, path, params=cleaned_query, json=cleaned_body)
