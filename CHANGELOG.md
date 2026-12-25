@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0
 
 - Fix: `scripts/generate_from_openapi.py` now refuses a `.yaml` or `.yml` spec with a one-line error. It only reads JSON, so before, such a file ended in a traceback.
 - Fix: an empty `LOG_LEVEL` now means `INFO`, and an unknown one is a one-line configuration error with exit code 2. Before, both ended startup with a traceback.
