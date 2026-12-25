@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fix: `scripts/generate_from_openapi.py` now refuses a `.yaml` or `.yml` spec with a one-line error. It only reads JSON, so before, such a file ended in a traceback.
 - Fix: an empty `LOG_LEVEL` now means `INFO`, and an unknown one is a one-line configuration error with exit code 2. Before, both ended startup with a traceback.
 - Fix: `vrx_mcp.__version__` and the `User-Agent` now report the installed package version. 0.1.2 to 0.2.1 called themselves 0.1.1.
 - Fix: list tools with a default page now say so in their description, such as `Defaults: from=0, size=10.`, so a list cut off at 10 rows is not taken for the whole list.

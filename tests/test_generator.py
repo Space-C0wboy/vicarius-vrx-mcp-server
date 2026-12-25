@@ -137,3 +137,10 @@ def test_generated_module_imports_and_registers(tmp_path):
     compile(code, "endpoint.py", "exec")
     assert "endpoint_delete" in code
     assert "endpoint_get_attrs".replace("get_attrs", "") in code  # domain prefix present
+
+
+def test_yaml_spec_is_refused(tmp_path, capsys):
+    spec = tmp_path / "api-docs.yaml"
+    spec.write_text("openapi: 3.0.1\n", encoding="utf-8")
+    assert _load_generator().main(["gen", str(spec)]) == 1
+    assert "must be .json" in capsys.readouterr().err

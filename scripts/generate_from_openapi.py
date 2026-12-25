@@ -419,8 +419,8 @@ def generate(spec_path: Path, out_dir: Path, doc_path: Path) -> None:
 def main(argv: list[str]) -> int:
     if len(argv) > 1:
         raw_arg = argv[1]
-        if not any(raw_arg.endswith(ext) for ext in (".json", ".yaml", ".yml")):
-            print(f"Error: spec file must be .json, .yaml, or .yml: {raw_arg}", file=sys.stderr)
+        if not raw_arg.endswith(".json"):
+            print(f"Error: spec file must be .json: {raw_arg}", file=sys.stderr)
             return 1
         spec_path = Path(raw_arg).resolve()
         if not spec_path.is_file():
