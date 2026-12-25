@@ -38,7 +38,7 @@ workflow `release.yml`, environment `pypi`).
 
 To cut a release:
 
-1. Bump the version in `pyproject.toml` and `src/vrx_mcp/__init__.py`, update
+1. Bump the version in `pyproject.toml`, update
    `CHANGELOG.md`, and commit.
 2. Tag and push, e.g. `git tag v0.2.0 && git push origin v0.2.0`.
 3. Create a GitHub Release for that tag. Publishing the Release triggers the workflow,
