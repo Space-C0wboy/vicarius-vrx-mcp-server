@@ -128,7 +128,7 @@ whether read-only mode is on.
 | `VRX_AUTH_HEADER` | no | `vicarius-token` | Header name carrying the API key |
 | `VRX_READ_ONLY` | no | `false` | When true, no mutating tools are registered and `vrx_request` rejects non-GET requests. An unrecognised value is a startup error |
 | `VRX_TIMEOUT` | no | `60` | Request timeout in seconds |
-| `LOG_LEVEL` | no | `INFO` | Logging level (logs go to stderr) |
+| `LOG_LEVEL` | no | `INFO` | Logging level (logs go to stderr). Empty means `INFO`; an unrecognised value is a startup error |
 | `MCP_HTTP_HOST` / `MCP_HTTP_PORT` | no | `127.0.0.1:8765` | HTTP transport bind |
 
 ### Run

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fix: an empty `LOG_LEVEL` now means `INFO`, and an unknown one is a one-line configuration error with exit code 2. Before, both ended startup with a traceback.
 - Fix: `vrx_mcp.__version__` and the `User-Agent` now report the installed package version. 0.1.2 to 0.2.1 called themselves 0.1.1.
 - Fix: list tools with a default page now say so in their description, such as `Defaults: from=0, size=10.`, so a list cut off at 10 rows is not taken for the whole list.
 - Fix: write tools now mark the query parameters and request body that the API requires as required in their schema, so a call without them fails locally. Both `*_delete_many` tools also refuse an empty `q`. Read tools are unchanged.

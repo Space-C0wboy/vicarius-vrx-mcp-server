@@ -79,6 +79,22 @@ def test_bad_timeout(monkeypatch):
         Config.from_env()
 
 
+@pytest.mark.parametrize(("raw", "expected"), [("", "INFO"), (" debug ", "DEBUG")])
+def test_log_level(monkeypatch, raw, expected):
+    monkeypatch.setenv("VRX_API_KEY", "k")
+    monkeypatch.setenv("VRX_BASE_URL", _BASE)
+    monkeypatch.setenv("LOG_LEVEL", raw)
+    assert Config.from_env().log_level == expected
+
+
+def test_bad_log_level(monkeypatch):
+    monkeypatch.setenv("VRX_API_KEY", "k")
+    monkeypatch.setenv("VRX_BASE_URL", _BASE)
+    monkeypatch.setenv("LOG_LEVEL", "verbose")
+    with pytest.raises(ConfigError, match="LOG_LEVEL"):
+        Config.from_env()
+
+
 def test_get_config_is_cached(monkeypatch):
     monkeypatch.setenv("VRX_API_KEY", "k")
     monkeypatch.setenv("VRX_BASE_URL", _BASE)
