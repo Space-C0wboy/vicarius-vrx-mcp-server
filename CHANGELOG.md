@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fix: a redirect (3xx) reply now returns its status and address, as `{"status": 302, "location": "..."}`. Before, it came back as an empty string, so `organization_scan_input_redirect` and `publisher_product_photos_redirect_to_publisher_product_photo` could not give you the file's address. The redirect is still not followed.
 - Fix: `vrx_request` no longer drops filters without a word. A `query` that is not an object, such as the string `automationName=Weekly`, is now an error, and so is giving parameters in `query` when `path` already has a query string. Before, the request went out without them and could return unfiltered records.
 - Security: a request that names `organizationSecretKey` with JSON escapes (`organization\u0053ecretKey`), in the path, a parameter or a body, is now refused like the plain spelling.
 - Security: `organizationSecretKey` is now also masked or withheld in SQL text, in free text that puts the value before the name, in a table given as a list of rows with a header row, in cut-off JSON that escapes the name (`organization\u0053ecretKey`), and as `secretKey` at any depth inside `organization`. A text that names the field next to anything but everyday words is withheld whole, so some harmless descriptions are too.

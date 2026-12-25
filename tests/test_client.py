@@ -65,6 +65,19 @@ async def test_http_error_raises():
     assert "forbidden" in str(ei.value)
 
 
+async def test_redirect_returns_location_without_following_it():
+    hosts = []
+
+    def handler(request):
+        hosts.append(request.url.host)
+        return httpx.Response(302, headers={"Location": "https://files.example.com/a.png"})
+
+    async with _client(handler) as c:
+        data = await c.request("GET", "/organizationScanInput/redirect")
+    assert data == {"status": 302, "location": "https://files.example.com/a.png"}
+    assert hosts == ["x.vicarius.cloud"]
+
+
 async def test_retries_then_succeeds_on_429():
     calls = {"n": 0}
 
