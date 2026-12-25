@@ -6,6 +6,7 @@ import argparse
 import logging
 import sys
 
+import fastmcp
 from fastmcp import FastMCP
 
 from .client import shutdown_client
@@ -28,6 +29,9 @@ def build_server() -> FastMCP:
         level=config.log_level,
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
         stream=sys.stderr,
+    )
+    logging.getLogger(__name__).info(
+        "Read-only mode is %s", "on" if config.read_only else "off: write tools are registered"
     )
     mcp = FastMCP(name="vrx-mcp", instructions=_INSTRUCTIONS)
     register_all(mcp)
@@ -56,6 +60,8 @@ def main(argv: list[str] | None = None) -> int:
                 transport="http",
                 host=args.host or config.http_host,
                 port=args.port or config.http_port,
+                # Off by default before fastmcp 4.2.9; "auto" stops DNS rebinding on loopback.
+                host_origin_protection=fastmcp.settings.http_host_origin_protection or "auto",
             )
     finally:
         import asyncio

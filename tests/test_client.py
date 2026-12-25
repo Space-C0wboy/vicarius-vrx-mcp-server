@@ -65,6 +65,19 @@ async def test_http_error_raises():
     assert "forbidden" in str(ei.value)
 
 
+async def test_redirect_returns_location_without_following_it():
+    hosts = []
+
+    def handler(request):
+        hosts.append(request.url.host)
+        return httpx.Response(302, headers={"Location": "https://files.example.com/a.png"})
+
+    async with _client(handler) as c:
+        data = await c.request("GET", "/organizationScanInput/redirect")
+    assert data == {"status": 302, "location": "https://files.example.com/a.png"}
+    assert hosts == ["x.vicarius.cloud"]
+
+
 async def test_retries_then_succeeds_on_429():
     calls = {"n": 0}
 
@@ -78,6 +91,43 @@ async def test_retries_then_succeeds_on_429():
         data = await c.request("GET", "/x")
     assert data == {"ok": 1}
     assert calls["n"] == 2
+
+
+@pytest.mark.parametrize(
+    ("method", "read", "failure", "sends"),
+    [
+        ("POST", False, httpx.ReadTimeout(""), 1),
+        ("PUT", False, httpx.ReadError("reset"), 1),
+        ("DELETE", False, 503, 1),
+        ("PUT", False, 500, 1),
+        ("PUT", False, httpx.ConnectError("refused"), 3),
+        ("POST", False, httpx.ConnectTimeout(""), 3),
+        ("POST", False, 429, 3),
+        ("POST", True, httpx.ReadTimeout(""), 3),
+        ("POST", True, 503, 3),
+        ("get", False, httpx.ReadTimeout(""), 3),
+        ("GET", False, 503, 3),
+    ],
+)
+async def test_write_is_not_resent_when_it_may_have_been_applied(
+    monkeypatch, method, read, failure, sends
+):
+    monkeypatch.setattr("vrx_mcp.client.random.uniform", lambda a, b: 0)
+    calls = []
+
+    def handler(request):
+        calls.append(request.method)
+        if isinstance(failure, Exception):
+            raise failure
+        return httpx.Response(failure, json={"message": "failed"})
+
+    async with _client(handler) as c:
+        with pytest.raises(VrxAPIError) as ei:
+            await c.request(method, "/x", read=read)
+    assert len(calls) == sends
+    assert ("may have been applied" in str(ei.value)) == (sends == 1)
+    if isinstance(failure, Exception):
+        assert type(failure).__name__ in str(ei.value)
 
 
 async def test_post_sends_json_body():

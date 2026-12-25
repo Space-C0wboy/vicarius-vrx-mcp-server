@@ -23,6 +23,6 @@ def register(mcp: FastMCP, *, read_only: bool) -> None:
     if not read_only:
         @mcp.tool(name="task_update", description="task \u00b7 POST /task/update \u2014 Update instance of the object Requires a JSON request body.")
         async def task_update(
-            body: Annotated[Any | None, Field(default=None, description="JSON request body")] = None,
+            body: Annotated[Any, Field(description="JSON request body")],
         ) -> Any:
             return await execute_request("POST", "/task/update", path_params={}, query={}, body=body)

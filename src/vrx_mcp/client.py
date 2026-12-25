@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json as jsonlib
 import logging
 import random
 import re
@@ -18,6 +19,9 @@ from .redact import fully_unquote, redact, refuse_secret_field
 logger = logging.getLogger(__name__)
 
 _RETRYABLE_STATUS_CODES = frozenset({429, 500, 502, 503, 504})
+# Raised before the request leaves, so vRx cannot have acted on it.
+_NOT_SENT_ERRORS = (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout)
+_MAYBE_APPLIED = " (not retried: the write may have been applied, so check before repeating it)"
 _MAX_RETRIES = 3
 _MAX_RETRY_AFTER_SECONDS = 60.0
 
@@ -40,6 +44,20 @@ def _parse_retry_after(headers: httpx.Headers) -> float | None:
     return None
 
 
+def _query_value(name: str, value: Any) -> Any:
+    """Encode objects in a query parameter as JSON; httpx would write them as Python text.
+
+    A list of plain values stays a list, which httpx sends as repeated parameters.
+    """
+    nested = isinstance(value, dict) or (
+        isinstance(value, list) and any(isinstance(v, (dict, list)) for v in value)
+    )
+    # httpx drops an empty list, but vRx requires these two. Other lists are optional filters.
+    if nested or (value == [] and name in ("searchQuerys", "searchQueries")):
+        return jsonlib.dumps(value)
+    return value
+
+
 def _check_path(path: str) -> None:
     """Reject a path that could leave the API: every request carries the API key.
 
@@ -57,6 +75,7 @@ class VrxClient:
 
     Sends the configured auth header on every request. Retries transient failures
     (429/5xx/network) with full-jitter backoff, honoring the server's rate-limit wait hint.
+    A write is retried only on a 429 or when it was never sent: vRx may already have applied it.
     """
 
     def __init__(self, config: Config | None = None, transport: httpx.BaseTransport | None = None):
@@ -98,9 +117,14 @@ class VrxClient:
         *,
         params: dict[str, Any] | None = None,
         json: Any | None = None,
+        read: bool = False,
     ) -> Any:
+        """Send one request. ``read`` marks a non-GET that changes nothing, such as a search."""
+        repeatable = read or method.upper() == "GET"
         _check_path(path)
         refuse_secret_field(path, params, json)
+        if params:
+            params = {k: _query_value(k, v) for k, v in params.items()}
         url = self._config.base_url + path
         if self._client is None:
             await self.connect()
@@ -118,13 +142,22 @@ class VrxClient:
             try:
                 response = await self._client.request(method.upper(), url, params=params, json=json)
             except httpx.HTTPError as e:
-                if attempt == _MAX_RETRIES - 1:
-                    raise VrxAPIError(0, f"Network error: {e}") from e
-                logger.warning("Network error on attempt %d: %s", attempt + 1, e)
+                maybe_applied = not repeatable and not isinstance(e, _NOT_SENT_ERRORS)
+                # The type is named because a timeout has an empty message.
+                detail = f"{type(e).__name__} {e}".strip()
+                if maybe_applied or attempt == _MAX_RETRIES - 1:
+                    note = _MAYBE_APPLIED if maybe_applied else ""
+                    raise VrxAPIError(0, f"Network error: {detail}{note}") from e
+                logger.warning("Network error on attempt %d: %s", attempt + 1, detail)
                 next_backoff = random.uniform(0, 2**attempt)
                 continue
 
-            if response.status_code in _RETRYABLE_STATUS_CODES and attempt < _MAX_RETRIES - 1:
+            maybe_applied = not repeatable and response.status_code >= 500
+            if (
+                response.status_code in _RETRYABLE_STATUS_CODES
+                and not maybe_applied
+                and attempt < _MAX_RETRIES - 1
+            ):
                 retry_after = _parse_retry_after(response.headers)
                 next_backoff = (
                     min(retry_after, _MAX_RETRY_AFTER_SECONDS)
@@ -140,11 +173,18 @@ class VrxClient:
                 except (ValueError, RecursionError):
                     body = redact(response.text)
                 message = (
-                    body.get("message") or body.get("error") or str(body)
+                    str(body.get("message") or body.get("error") or body)
                     if isinstance(body, dict)
                     else str(body)
                 )
+                if maybe_applied:
+                    message += _MAYBE_APPLIED
                 raise VrxAPIError(response.status_code, message, body)
+
+            # Not followed: httpx would send the API key header on to the other host.
+            if response.is_redirect:
+                location = response.headers.get("Location")
+                return redact({"status": response.status_code, "location": location})
 
             try:
                 return redact(response.json())

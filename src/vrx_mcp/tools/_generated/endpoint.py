@@ -27,18 +27,18 @@ def register(mcp: FastMCP, *, read_only: bool) -> None:
         includeFields: Annotated[str | None, Field(default=None, description="query param includeFields (str)")] = None,
         body: Annotated[Any | None, Field(default=None, description="JSON request body")] = None,
     ) -> Any:
-        return await execute_request("POST", "/endpoint/search", path_params={}, query={"q": q, "sort": sort, "group": group, "from": from_, "size": size, "includeFields": includeFields}, body=body)
+        return await execute_request("POST", "/endpoint/search", path_params={}, query={"q": q, "sort": sort, "group": group, "from": from_, "size": size, "includeFields": includeFields}, body=body, read=True)
 
     # --- Mutating tools (registered only when not read_only) ---
     if not read_only:
         @mcp.tool(name="endpoint_delete", description="endpoint \u00b7 DELETE /endpoint/delete \u2014 Disable instance of the object. Requires a JSON request body.")
         async def endpoint_delete(
-            body: Annotated[Any | None, Field(default=None, description="JSON request body")] = None,
+            body: Annotated[Any, Field(description="JSON request body")],
         ) -> Any:
             return await execute_request("DELETE", "/endpoint/delete", path_params={}, query={}, body=body)
         @mcp.tool(name="endpoint_delete_many", description="endpoint \u00b7 DELETE /endpoint/deleteMany \u2014 Disable instance of the objects. Required: q. Requires a JSON request body.")
         async def endpoint_delete_many(
-            q: Annotated[str | None, Field(default=None, description="query param q (str)")] = None,
-            body: Annotated[Any | None, Field(default=None, description="JSON request body")] = None,
+            q: Annotated[str, Field(description="query param q (str)")],
+            body: Annotated[Any, Field(description="JSON request body")],
         ) -> Any:
             return await execute_request("DELETE", "/endpoint/deleteMany", path_params={}, query={"q": q}, body=body)

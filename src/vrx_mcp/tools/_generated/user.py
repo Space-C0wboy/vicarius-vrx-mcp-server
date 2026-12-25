@@ -27,4 +27,4 @@ def register(mcp: FastMCP, *, read_only: bool) -> None:
         includeFields: Annotated[str | None, Field(default=None, description="query param includeFields (str)")] = None,
         body: Annotated[Any | None, Field(default=None, description="JSON request body")] = None,
     ) -> Any:
-        return await execute_request("POST", "/user/search", path_params={}, query={"q": q, "sort": sort, "group": group, "from": from_, "size": size, "includeFields": includeFields}, body=body)
+        return await execute_request("POST", "/user/search", path_params={}, query={"q": q, "sort": sort, "group": group, "from": from_, "size": size, "includeFields": includeFields}, body=body, read=True)

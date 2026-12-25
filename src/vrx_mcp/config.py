@@ -5,14 +5,18 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass
 
-from dotenv import load_dotenv
+from dotenv import find_dotenv, load_dotenv
 
 from .errors import ConfigError
 
+# The working folder first; a plain load_dotenv() only looks upwards from this file, which is in
+# site-packages once installed. It stays as the fallback for a source checkout run from elsewhere.
+load_dotenv(find_dotenv(usecwd=True))
 load_dotenv()
 
 _TRUTHY = {"1", "true", "yes", "on"}
 _FALSY = {"", "0", "false", "no", "off"}
+_LOG_LEVELS = ("CRITICAL", "FATAL", "ERROR", "WARNING", "WARN", "INFO", "DEBUG", "NOTSET")
 
 
 @dataclass(frozen=True)
@@ -60,7 +64,11 @@ class Config:
         except ValueError as e:
             raise ConfigError(f"VRX_TIMEOUT must be a number: {e}") from e
 
-        log_level = os.getenv("LOG_LEVEL", "INFO").upper()
+        log_level = os.getenv("LOG_LEVEL", "").strip().upper() or "INFO"
+        if log_level not in _LOG_LEVELS:
+            raise ConfigError(
+                f"LOG_LEVEL must be one of {', '.join(_LOG_LEVELS)} (got {log_level!r})"
+            )
         http_host = os.getenv("MCP_HTTP_HOST", "127.0.0.1")
         try:
             http_port = int(os.getenv("MCP_HTTP_PORT", "8765"))

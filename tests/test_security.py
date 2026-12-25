@@ -90,6 +90,29 @@ async def test_request_tool_accepts_percent_and_semicolon_in_ids(api, path):
     assert len(seen) == 1
 
 
+@pytest.mark.parametrize(
+    "value, sent",
+    [
+        (
+            [{"objectName": "A", "b": True, "c": None}],
+            ['[{"objectName": "A", "b": true, "c": null}]'],
+        ),
+        ('[{"objectName": "A"}]', ['[{"objectName": "A"}]']),
+        ({"objectName": "A"}, ['{"objectName": "A"}']),
+        ([], ["[]"]),
+    ],
+)
+async def test_objects_in_a_query_are_sent_as_json(api, value, sent):
+    seen, _ = api
+    query = {"searchQuerys": value, "ids": [1, 2], "none": []}
+    async with Client(build_server()) as mcp:
+        await mcp.call_tool("vulnerability_count", {"q": "", "searchQuerys": value})
+        await mcp.call_tool("vrx_request", {"method": "GET", "path": "/x", "query": query})
+    assert [r.url.params.get_list("searchQuerys") for r in seen] == [sent, sent]
+    assert seen[1].url.params.get_list("ids") == ["1", "2"]  # plain values stay repeated
+    assert "none" not in seen[1].url.params
+
+
 async def test_double_slash_path_stays_on_the_api(api):
     seen, _ = api
     async with Client(build_server()) as mcp:
@@ -182,6 +205,10 @@ _PAIR = {"key": "organizationSecretKey", "value": "leak-me"}
         ),
         json.dumps({"note": "HOST01", "organization": {"id": 1, "secretKey": "leak-me"}}),
         json.dumps({"note": "HOST01", "organizations": [{"secret_key": "leak-me"}]}),
+        json.dumps({"note": "HOST01", "organization": {"a": [{"b": {"secretKey": "leak-me"}}]}}),
+        json.dumps({"note": "HOST01", "organization": {"secret": {"key": "leak-me"}}}),
+        json.dumps({"note": "HOST01", "organization": json.dumps({"secretKey": "leak-me"})}),
+        '{"note": "HOST01",\n "organization\\u0053ecretKey": "leak-me",\n "x": "cut',
         json.dumps(
             {"raw": json.dumps({"n": "HOST01", "organization": {"id": 1, "secretKey": "leak-me"}})}
         ),
@@ -213,6 +240,10 @@ _PAIR = {"key": "organizationSecretKey", "value": "leak-me"}
         "table-other-name",
         "nested-in-organization",
         "nested-in-list",
+        "nested-deeper",
+        "nested-split-name",
+        "string-in-organization",
+        "truncated-escaped-name",
         "nested-in-string",
         "list-pair",
         "json-in-string",
@@ -251,6 +282,11 @@ async def test_organization_secret_is_masked_in_every_shape(api, status, text):
         "host,organizationSecretKey\nHOST01,leak-me",
         "Pair(value=leak-me, key=organizationSecretKey)",
         "organizationSecretKey: |\n  first\n  leak-me",
+        "INSERT INTO org (id, organizationSecretKey) VALUES (1, 'leak-me')",
+        "SELECT 'leak-me' AS organizationSecretKey",
+        "leak-me is the organizationSecretKey",
+        '[["host", "organizationSecretKey"], ["HOST01", "leak-me"]]',
+        json.dumps({"rows": [["organizationSecretKey"], ["leak-me"], ["leak-me"]]}),
     ],
 )
 async def test_text_that_cannot_be_masked_in_place_is_withheld(api, status, text):
@@ -300,6 +336,13 @@ def test_repeated_field_name_is_handled_quickly():
     start = time.perf_counter()
     redact(text)
     refuse_secret_field("/a", None, {"text": text + " x"})
+    assert time.perf_counter() - start < 2
+
+
+def test_long_backslash_run_is_handled_quickly():
+    text = "\\" * 100_000
+    start = time.perf_counter()
+    assert redact(text) == text
     assert time.perf_counter() - start < 2
 
 
@@ -376,6 +419,20 @@ async def test_sentence_about_the_field_is_kept(api):
         ("aggregation_search_group", {"body": {"criteria": {"organizationSecretKey": "x"}}}),
         ("aggregation_search_group", {"body": {"filterBy": {"organizationSecretKey": "x"}}}),
         ("aggregation_search_group", {"body": {"where": "a = 1 and organizationSecretKey > 'x'"}}),
+        (
+            "vrx_request",
+            {"method": "GET", "path": "/a?q=organization\\u0053ecretKey=='x*'"},
+        ),
+        ("endpoint_vulnerability_count", {"searchQuerys": ['{"organization\\u0053ecretKey":"x"}']}),
+        (
+            "aggregation_search_group",
+            {"body": {"where": '{"organization\\u0053ecretKey":"x"}'}},
+        ),
+        # An escaped space must not turn an expression into a sentence, which is allowed.
+        (
+            "vrx_request",
+            {"method": "PUT", "path": "/a", "body": {"a": "organizationSecretKey=='\\u0020'"}},
+        ),
     ],
 )
 async def test_request_that_asks_for_the_secret_by_name_is_refused(api, tool, args):
@@ -409,6 +466,32 @@ async def test_excluding_setting_or_mentioning_the_secret_is_allowed(api, tool, 
     async with Client(build_server()) as mcp:
         await mcp.call_tool(tool, args)
     assert len(seen) == 1
+
+
+@pytest.mark.parametrize(
+    "record",
+    [
+        {"userInvitation": _RECORD},
+        {"raw": json.dumps(_RECORD)},
+        {"note": "HOST01 organizationSecretKey=leak-me"},
+        {"xml": "<organizationSecretKey>leak-me</organizationSecretKey>"},
+        {"raw": "[" * 100_000 + '"leak-me"' + "]" * 100_000},
+    ],
+    ids=["nested", "json-in-string", "text", "withheld", "too-deep"],
+)
+@pytest.mark.parametrize("as_text", [False, True])
+async def test_masked_record_cannot_be_written_back(api, record, as_text):
+    seen, respond = api
+    respond(httpx.Response(200, json=record))
+    async with Client(build_server()) as mcp:
+        result = await mcp.call_tool("user_invitation_search", {})
+        masked = json.loads(result.content[0].text)
+        assert "[redacted" in str(masked)
+        seen.clear()
+        body = json.dumps(masked) if as_text else masked
+        with pytest.raises(ToolError, match="placeholder"):
+            await mcp.call_tool("user_invitation_update", {"body": body})
+    assert seen == []
 
 
 @pytest.mark.parametrize("bad", ["\n", "\r", "\t", "\x7f"])

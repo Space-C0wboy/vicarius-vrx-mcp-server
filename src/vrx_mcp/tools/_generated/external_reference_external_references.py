@@ -29,7 +29,7 @@ def register(mcp: FastMCP, *, read_only: bool) -> None:
         includeFields: Annotated[Any | None, Field(default=None, description="query param includeFields (Any)")] = None,
         body: Annotated[Any | None, Field(default=None, description="JSON request body")] = None,
     ) -> Any:
-        return await execute_request("POST", "/externalReferenceExternalReferences/searchByFields", path_params={}, query={"from": from_, "size": size, "enabled": enabled, "addCount": addCount, "q": q, "sort": sort, "groupBy": groupBy, "includeFields": includeFields}, body=body)
+        return await execute_request("POST", "/externalReferenceExternalReferences/searchByFields", path_params={}, query={"from": from_, "size": size, "enabled": enabled, "addCount": addCount, "q": q, "sort": sort, "groupBy": groupBy, "includeFields": includeFields}, body=body, read=True)
 
     @mcp.tool(name="external_reference_external_references_search_by_objects", description="external_reference_external_references \u00b7 POST /externalReferenceExternalReferences/searchByObjects \u2014 Get object by connection. Required: from, size, q. Requires a JSON request body.")
     async def external_reference_external_references_search_by_objects(
@@ -39,4 +39,4 @@ def register(mcp: FastMCP, *, read_only: bool) -> None:
         q: Annotated[str | None, Field(default=None, description="query param q (str)")] = None,
         body: Annotated[Any | None, Field(default=None, description="JSON request body")] = None,
     ) -> Any:
-        return await execute_request("POST", "/externalReferenceExternalReferences/searchByObjects", path_params={}, query={"enabled": enabled, "from": from_, "size": size, "q": q}, body=body)
+        return await execute_request("POST", "/externalReferenceExternalReferences/searchByObjects", path_params={}, query={"enabled": enabled, "from": from_, "size": size, "q": q}, body=body, read=True)

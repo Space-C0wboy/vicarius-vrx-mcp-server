@@ -70,13 +70,18 @@ See [`docs/ENDPOINTS.md`](docs/ENDPOINTS.md) for the **full tool ↔ method ↔ 
 - **Aggregation tools** (`aggregation_group`, `aggregation_search_group`) power grouped/rollup
   queries (e.g. count of active CVEs grouped by vulnerability).
 - **`vrx_request` escape hatch** issues an arbitrary request against the API for any endpoint
-  without a dedicated tool. In read-only mode it rejects every non-GET method.
+  without a dedicated tool. In read-only mode it rejects every non-GET method. `query` must be an object,
+  and is refused when `path` already has a query string, so no filter is dropped unnoticed.
 - **Read-only safety is enforced at two layers** — mutating tools are never registered in
   read-only mode, *and* `vrx_request` independently refuses mutations.
 - **`organizationSecretKey` stays out of the output** — it is masked in results and errors. Text that
   cannot be masked in place, such as XML, is withheld. A request that groups, sorts or filters by that
-  field, mentions it anywhere in a filter, or has it as a query parameter is refused. Not reliably caught: CSV, SQL text, tables with a header row, and cut-off JSON
-  inside a string.
+  field, mentions it anywhere in a filter, or has it as a query parameter is refused. So is a request body that still contains the
+  `[redacted]` placeholder: leave that field out when you send a record back. Text that names the field next to anything but
+  everyday words is withheld whole. Not reliably caught: a value written before `organizationSecretKey=` on
+  the same line, or on the line before or after it when something else follows the `=` or `:`; a table whose
+  header row is an object; a field name escaped any other way than `\u00XX` (for example `organization\x53ecretKey=` or `organization&#83;ecretKey=`); and, inside `organization`, cut-off JSON that only says `secretKey` or a pair such as
+  `{"key": "secretKey", "value": ...}`.
 
 ## Quick start
 
@@ -111,7 +116,10 @@ sets it for you on every request.
 
 ### Configuration
 
-Copy `.env.example` to `.env` and set:
+Set these as environment variables, or copy [`.env.example`](.env.example) to `.env` in the folder you start `vrx-mcp` from (or a
+parent of it). Environment variables win over the file. For Claude Desktop and other desktop clients, use the
+client's `env` block instead: their working folder is not predictable, so the file may not be found. The server logs at startup
+whether read-only mode is on.
 
 | Variable | Required | Default | Description |
 |----------|----------|---------|-------------|
@@ -120,7 +128,7 @@ Copy `.env.example` to `.env` and set:
 | `VRX_AUTH_HEADER` | no | `vicarius-token` | Header name carrying the API key |
 | `VRX_READ_ONLY` | no | `false` | When true, no mutating tools are registered and `vrx_request` rejects non-GET requests. An unrecognised value is a startup error |
 | `VRX_TIMEOUT` | no | `60` | Request timeout in seconds |
-| `LOG_LEVEL` | no | `INFO` | Logging level (logs go to stderr) |
+| `LOG_LEVEL` | no | `INFO` | Logging level (logs go to stderr). Empty means `INFO`; an unrecognised value is a startup error |
 | `MCP_HTTP_HOST` / `MCP_HTTP_PORT` | no | `127.0.0.1:8765` | HTTP transport bind |
 
 ### Run
@@ -128,7 +136,7 @@ Copy `.env.example` to `.env` and set:
 - **stdio** (default, for Claude Desktop/Code): `vrx-mcp`
 - **HTTP**: `vrx-mcp --transport http --port 8765`
 
-**Behind a reverse proxy or tunnel?** From fastmcp 4.2.9 (installed on Python 3.11+), an HTTP server bound to `127.0.0.1` or `localhost` refuses requests whose `Host` names another host with a `421` (a foreign `Origin` gets a `403`). If a proxy or tunnel (Caddy, ngrok, Cloudflare Tunnel) forwards its public hostname, allow it: `FASTMCP_HTTP_ALLOWED_HOSTS='["mcp.example.com"]'`.
+**Behind a reverse proxy or tunnel?** An HTTP server bound to `127.0.0.1` or `localhost` refuses requests whose `Host` names another host with a `421` (a foreign `Origin` gets a `403`). A server bound to `0.0.0.0` does the same for requests that reach it through loopback, for example from a proxy on the same machine. If a proxy or tunnel (Caddy, ngrok, Cloudflare Tunnel) forwards its public hostname, allow it: `FASTMCP_HTTP_ALLOWED_HOSTS='["mcp.example.com"]'`. Once that is set, every request is checked, so on `0.0.0.0` also list any other hostname your clients use. The IP address the server itself sees always works, but behind NAT or a published container port, list the outside address too. A browser client that gets a `403` also needs its origin, scheme included, in `FASTMCP_HTTP_ALLOWED_ORIGINS='["https://mcp.example.com"]'`. The check cannot be turned off: `FASTMCP_HTTP_HOST_ORIGIN_PROTECTION=false` is ignored. The HTTP transport has no authentication of its own.
 
 ## Querying
 
@@ -153,7 +161,9 @@ matching records), and `serverResponseObject` (the array of records).
 **Rate limits:** the API allows **60 queries / 60 seconds per organization scope** and returns
 `HTTP 429` with an `X-Rate-Limit-Retry-After-Seconds` header when exceeded. The client
 automatically retries 429s (and transient 5xx/network errors) with backoff, honoring that
-header.
+header. A write is retried only on a 429 or when the connection could not be opened. After a
+timeout, a lost connection or a 5xx, vRx may already have applied it, so the error says so:
+check before you repeat it. `vrx_request` treats every method except GET as a write.
 
 ## Read-only mode
 

@@ -34,23 +34,23 @@ def register(mcp: FastMCP, *, read_only: bool) -> None:
         includeFields: Annotated[str | None, Field(default=None, description="query param includeFields (str)")] = None,
         body: Annotated[Any | None, Field(default=None, description="JSON request body")] = None,
     ) -> Any:
-        return await execute_request("POST", "/organizationScanInput/search", path_params={}, query={"q": q, "sort": sort, "group": group, "from": from_, "size": size, "includeFields": includeFields}, body=body)
+        return await execute_request("POST", "/organizationScanInput/search", path_params={}, query={"q": q, "sort": sort, "group": group, "from": from_, "size": size, "includeFields": includeFields}, body=body, read=True)
 
     # --- Mutating tools (registered only when not read_only) ---
     if not read_only:
         @mcp.tool(name="organization_scan_input_insert_and_upload", description="organization_scan_input \u00b7 PUT /organizationScanInput/insertAndUpload \u2014 Inserts object and stores its file Required: q.")
         async def organization_scan_input_insert_and_upload(
-            q: Annotated[str | None, Field(default=None, description="query param q (str)")] = None,
+            q: Annotated[str, Field(description="query param q (str)")],
             body: Annotated[Any | None, Field(default=None, description="JSON request body")] = None,
         ) -> Any:
             return await execute_request("PUT", "/organizationScanInput/insertAndUpload", path_params={}, query={"q": q}, body=body)
         @mcp.tool(name="organization_scan_input_update", description="organization_scan_input \u00b7 POST /organizationScanInput/update \u2014 Update instance of the object Requires a JSON request body.")
         async def organization_scan_input_update(
-            body: Annotated[Any | None, Field(default=None, description="JSON request body")] = None,
+            body: Annotated[Any, Field(description="JSON request body")],
         ) -> Any:
             return await execute_request("POST", "/organizationScanInput/update", path_params={}, query={}, body=body)
         @mcp.tool(name="organization_scan_input_upload", description="organization_scan_input \u00b7 PUT /organizationScanInput/upload \u2014 Stores events Requires a JSON request body.")
         async def organization_scan_input_upload(
-            body: Annotated[Any | None, Field(default=None, description="JSON request body")] = None,
+            body: Annotated[Any, Field(description="JSON request body")],
         ) -> Any:
             return await execute_request("PUT", "/organizationScanInput/upload", path_params={}, query={}, body=body)
