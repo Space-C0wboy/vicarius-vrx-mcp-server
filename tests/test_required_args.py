@@ -27,7 +27,7 @@ async def test_write_tools_require_what_their_description_says(monkeypatch):
     assert set(writes["endpoint_delete_many"].parameters["required"]) == {"q", "body"}
 
 
-@pytest.mark.parametrize("q", ["", "  "])
+@pytest.mark.parametrize("q", ["", "  ", "[]", " [ ] ", '[""]', "[null]"])
 async def test_delete_many_refuses_empty_q_before_sending(monkeypatch, q):
     async def no_client():
         raise AssertionError("a request was about to be sent")
