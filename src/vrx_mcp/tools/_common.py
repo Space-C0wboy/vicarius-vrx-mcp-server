@@ -44,6 +44,10 @@ async def execute_request(
     path = path_template.format(**(path_params or {}))
     cleaned_query = {k: coerce_json(v) for k, v in drop_none(query or {}).items()}
     cleaned_body = coerce_json(body) if body is not None else None
+    q = cleaned_query.get("q")
+    # A list or object is refused too: httpx drops [] and sends [""] as an empty q.
+    if path.endswith("/deleteMany") and not (isinstance(q, str) and q.strip()):
+        raise ValueError("q is empty: a bulk delete needs a filter that names what to delete")
     client = await get_client()
     return await client.request(
         method, path, params=cleaned_query or None, json=cleaned_body, read=read

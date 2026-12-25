@@ -181,6 +181,11 @@ class VrxClient:
                     message += _MAYBE_APPLIED
                 raise VrxAPIError(response.status_code, message, body)
 
+            # Not followed: httpx would send the API key header on to the other host.
+            if response.is_redirect:
+                location = response.headers.get("Location")
+                return redact({"status": response.status_code, "location": location})
+
             try:
                 return redact(response.json())
             except (ValueError, RecursionError):

@@ -227,7 +227,9 @@ def _annot(schema: dict) -> str:
     return _SCALAR_ANNOT.get((schema or {}).get("type"), "Any")
 
 
-def _py_default_param(py_name: str, annot: str, desc: str) -> str:
+def _py_param(py_name: str, annot: str, desc: str, required: bool) -> str:
+    if required:
+        return f"        {py_name}: Annotated[{annot}, Field(description={json.dumps(desc)})],"
     return (
         f"        {py_name}: Annotated[{annot} | None, "
         f"Field(default=None, description={json.dumps(desc)})] = None,"
@@ -235,9 +237,9 @@ def _py_default_param(py_name: str, annot: str, desc: str) -> str:
 
 
 def _constraint_hints(op: Operation) -> str:
-    """Auto-derived description suffix listing API-required params and enum values.
+    """Auto-derived description suffix listing required params, enum values and page defaults.
 
-    Generated tool params are all optional in the signature (loosely typed), so the spec's
+    Read tools keep every query param and body optional (loosely typed), so the spec's
     ``required`` flags and ``enum`` constraints would otherwise be invisible to the model.
     This surfaces them in the description for every tool, e.g.
     "Required: searchQueries, softwareType. Allowed values: softwareType=APP|OS."
@@ -249,6 +251,12 @@ def _constraint_hints(op: Operation) -> str:
         for p in all_params
         if (p.get("schema") or {}).get("enum")
     ]
+    # Without these, a list cut off at the API's page size looks complete.
+    page = [
+        f"{p['name']}={p['schema']['default']}"
+        for p in op.query_params
+        if p["name"] in ("from", "size") and "default" in (p.get("schema") or {})
+    ]
     parts: list[str] = []
     if required:
         parts.append("Required: " + ", ".join(required) + ".")
@@ -256,6 +264,8 @@ def _constraint_hints(op: Operation) -> str:
         parts.append("Requires a JSON request body.")
     if enums:
         parts.append("Allowed values: " + "; ".join(enums) + ".")
+    if page:
+        parts.append("Defaults: " + ", ".join(page) + ".")
     return " ".join(parts)
 
 
@@ -279,20 +289,27 @@ def _emit_tool(op: Operation) -> str:
         )
         path_map.append(f"{json.dumps(p['name'])}: {py}")
 
-    # Query params: optional.
+    # Query params and body: a write enforces the spec's required flags. Reads stay optional.
+    required_sig: list[str] = []
+    optional_sig: list[str] = []
     query_map: list[str] = []
     for p in op.query_params:
         py = safe_param_name(p["name"])
         annot = _annot(p.get("schema", {}))
-        sig.append(_py_default_param(py, annot, f"query param {p['name']} ({annot})"))
+        required = op.mutating and bool(p.get("required"))
+        line = _py_param(py, annot, f"query param {p['name']} ({annot})", required)
+        (required_sig if required else optional_sig).append(line)
         query_map.append(f"{json.dumps(p['name'])}: {py}")
 
     # Body param.
     body_arg = "None"
     if op.has_body:
-        sig.append(_py_default_param("body", "Any", "JSON request body"))
+        required = op.mutating and op.body_required
+        line = _py_param("body", "Any", "JSON request body", required)
+        (required_sig if required else optional_sig).append(line)
         body_arg = "body"
 
+    sig.extend(required_sig + optional_sig)
     sig.append("    ) -> Any:")
     lines.extend(sig)
     path_params_literal = "{" + ", ".join(path_map) + "}"
@@ -402,8 +419,8 @@ def generate(spec_path: Path, out_dir: Path, doc_path: Path) -> None:
 def main(argv: list[str]) -> int:
     if len(argv) > 1:
         raw_arg = argv[1]
-        if not any(raw_arg.endswith(ext) for ext in (".json", ".yaml", ".yml")):
-            print(f"Error: spec file must be .json, .yaml, or .yml: {raw_arg}", file=sys.stderr)
+        if not raw_arg.endswith(".json"):
+            print(f"Error: spec file must be .json: {raw_arg}", file=sys.stderr)
             return 1
         spec_path = Path(raw_arg).resolve()
         if not spec_path.is_file():

@@ -47,26 +47,26 @@ def register(mcp: FastMCP, *, read_only: bool) -> None:
     if not read_only:
         @mcp.tool(name="user_invitation_delete", description="user_invitation \u00b7 DELETE /userInvitation/delete \u2014 Disable instance of the object. Requires a JSON request body.")
         async def user_invitation_delete(
-            body: Annotated[Any | None, Field(default=None, description="JSON request body")] = None,
+            body: Annotated[Any, Field(description="JSON request body")],
         ) -> Any:
             return await execute_request("DELETE", "/userInvitation/delete", path_params={}, query={}, body=body)
         @mcp.tool(name="user_invitation_insert", description="user_invitation \u00b7 PUT /userInvitation/insert \u2014 insert instance of the object Requires a JSON request body.")
         async def user_invitation_insert(
-            body: Annotated[Any | None, Field(default=None, description="JSON request body")] = None,
+            body: Annotated[Any, Field(description="JSON request body")],
         ) -> Any:
             return await execute_request("PUT", "/userInvitation/insert", path_params={}, query={}, body=body)
         @mcp.tool(name="user_invitation_insert_many", description="user_invitation \u00b7 PUT /userInvitation/insertMany \u2014 Insert instance of the object Requires a JSON request body.")
         async def user_invitation_insert_many(
-            body: Annotated[Any | None, Field(default=None, description="JSON request body")] = None,
+            body: Annotated[Any, Field(description="JSON request body")],
         ) -> Any:
             return await execute_request("PUT", "/userInvitation/insertMany", path_params={}, query={}, body=body)
         @mcp.tool(name="user_invitation_resend", description="user_invitation \u00b7 POST /userInvitation/resend \u2014 Resend invitation Requires a JSON request body.")
         async def user_invitation_resend(
-            body: Annotated[Any | None, Field(default=None, description="JSON request body")] = None,
+            body: Annotated[Any, Field(description="JSON request body")],
         ) -> Any:
             return await execute_request("POST", "/userInvitation/resend", path_params={}, query={}, body=body)
         @mcp.tool(name="user_invitation_update", description="user_invitation \u00b7 POST /userInvitation/update \u2014 Update instance of the object Requires a JSON request body.")
         async def user_invitation_update(
-            body: Annotated[Any | None, Field(default=None, description="JSON request body")] = None,
+            body: Annotated[Any, Field(description="JSON request body")],
         ) -> Any:
             return await execute_request("POST", "/userInvitation/update", path_params={}, query={}, body=body)

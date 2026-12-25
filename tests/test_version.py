@@ -1,5 +1,9 @@
-def test_version_present():
-    import vrx_mcp
+import re
+from pathlib import Path
 
-    assert isinstance(vrx_mcp.__version__, str)
-    assert vrx_mcp.__version__
+import vrx_mcp
+
+
+def test_version_matches_pyproject():
+    text = (Path(__file__).parents[1] / "pyproject.toml").read_text(encoding="utf-8")
+    assert vrx_mcp.__version__ == re.search(r'^version = "(.+)"$', text, re.M).group(1)

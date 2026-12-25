@@ -54,6 +54,16 @@ def fully_unquote(text: str) -> str:
     raise ValueError("path or query is percent-encoded too many times")
 
 
+def _unescape(text: str) -> str:
+    """Undo the JSON escapes a JSON reader would, so an escaped name is still seen."""
+    return _ESCAPE.sub(lambda m: chr(int(m[1], 16)), text)
+
+
+def _mentions(text: str) -> bool:
+    """Whether a part of a request names the field, plainly or with JSON escapes."""
+    return _NAMED.search(_unescape(text)) is not None
+
+
 def _names_field(value: Any) -> bool:
     """Whether a value is the field's name and nothing else."""
     return isinstance(value, str) and _ONLY_NAME.fullmatch(value) is not None
@@ -66,7 +76,7 @@ def _is_plain_mention(text: str) -> bool:
 
 
 def _redact_text(text: str, parent: str, inside: bool) -> str:
-    unescaped = _ESCAPE.sub(lambda m: chr(int(m[1], 16)), text)
+    unescaped = _unescape(text)
     named = _NAMED.search(unescaped)
     if named or text.lstrip()[:1] in ("{", "["):
         try:
@@ -161,18 +171,18 @@ def _asks_for_secret(value: Any, key: str = "", selects: bool = False) -> bool:
     selects = selects or _SELECTS.search(key) is not None
     if isinstance(value, dict):
         return any(
-            (selects and _NAMED.search(f"{key}.{k}")) or _asks_for_secret(v, k, selects)
+            (selects and _mentions(f"{key}.{k}")) or _asks_for_secret(v, k, selects)
             for k, v in value.items()
         )
     if isinstance(value, (list, tuple)):
         return any(_asks_for_secret(v, key, selects) for v in value)
     if not isinstance(value, str):
         return False
-    mentioned = _NAMED.search(value) is not None
+    mentioned = _mentions(value)
     if selects:  # a quoted mention counts too: where a string ends depends on the server's parser
         return mentioned
     # Elsewhere a sentence may mention the field; a name or an expression has no spaces.
-    return _names_field(value) or (mentioned and re.search(r"\s", value.strip()) is None)
+    return _names_field(_unescape(value)) or (mentioned and re.search(r"\s", value.strip()) is None)
 
 
 def refuse_secret_field(path: str, params: dict[str, Any] | None, body: Any) -> None:
@@ -185,10 +195,10 @@ def refuse_secret_field(path: str, params: dict[str, Any] | None, body: Any) -> 
     route, _, query = path.partition("?")
     pairs = (params or {}).items()
     if (
-        _NAMED.search(fully_unquote(route))
+        _mentions(fully_unquote(route))
         # No parsing: where a parameter ends depends on the server.
-        or _NAMED.search(fully_unquote(_EXCLUDED.sub("", query)))
-        or any(_NAMED.search(fully_unquote(name)) for name, _ in pairs)
+        or _mentions(fully_unquote(_EXCLUDED.sub("", query)))
+        or any(_mentions(fully_unquote(name)) for name, _ in pairs)
         or any(
             _asks_for_secret(fully_unquote(v) if isinstance(v, str) else v, name, selects=True)
             for name, v in pairs

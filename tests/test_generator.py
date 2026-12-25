@@ -101,6 +101,15 @@ def test_description_surfaces_required_params_and_enums(tmp_path):
     assert "Allowed values: softwareType=APP|OS." in code
 
 
+def test_description_surfaces_page_defaults():
+    gen = _load_generator()
+    params = [{"name": n, "schema": {"default": d}} for n, d in (("from", 0), ("size", 10))]
+    op = gen.Operation("d", "d_list", "GET", "/d", "", False, query_params=params)
+    assert gen._constraint_hints(op) == "Defaults: from=0, size=10."
+    committed = ROOT / "src" / "vrx_mcp" / "tools" / "_generated" / "automations.py"
+    assert "Defaults: from=0, size=10." in committed.read_text(encoding="utf-8")
+
+
 def test_only_read_posts_are_marked_read(tmp_path):
     """The mark lets the client retry, so a write must never carry it."""
     gen = _load_generator()
@@ -128,3 +137,10 @@ def test_generated_module_imports_and_registers(tmp_path):
     compile(code, "endpoint.py", "exec")
     assert "endpoint_delete" in code
     assert "endpoint_get_attrs".replace("get_attrs", "") in code  # domain prefix present
+
+
+def test_yaml_spec_is_refused(tmp_path, capsys):
+    spec = tmp_path / "api-docs.yaml"
+    spec.write_text("openapi: 3.0.1\n", encoding="utf-8")
+    assert _load_generator().main(["gen", str(spec)]) == 1
+    assert "must be .json" in capsys.readouterr().err

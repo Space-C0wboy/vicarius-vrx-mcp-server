@@ -70,7 +70,8 @@ See [`docs/ENDPOINTS.md`](docs/ENDPOINTS.md) for the **full tool ↔ method ↔ 
 - **Aggregation tools** (`aggregation_group`, `aggregation_search_group`) power grouped/rollup
   queries (e.g. count of active CVEs grouped by vulnerability).
 - **`vrx_request` escape hatch** issues an arbitrary request against the API for any endpoint
-  without a dedicated tool. In read-only mode it rejects every non-GET method.
+  without a dedicated tool. In read-only mode it rejects every non-GET method. `query` must be an object,
+  and is refused when `path` already has a query string, so no filter is dropped unnoticed.
 - **Read-only safety is enforced at two layers** — mutating tools are never registered in
   read-only mode, *and* `vrx_request` independently refuses mutations.
 - **`organizationSecretKey` stays out of the output** — it is masked in results and errors. Text that
@@ -127,7 +128,7 @@ whether read-only mode is on.
 | `VRX_AUTH_HEADER` | no | `vicarius-token` | Header name carrying the API key |
 | `VRX_READ_ONLY` | no | `false` | When true, no mutating tools are registered and `vrx_request` rejects non-GET requests. An unrecognised value is a startup error |
 | `VRX_TIMEOUT` | no | `60` | Request timeout in seconds |
-| `LOG_LEVEL` | no | `INFO` | Logging level (logs go to stderr) |
+| `LOG_LEVEL` | no | `INFO` | Logging level (logs go to stderr). Empty means `INFO`; an unrecognised value is a startup error |
 | `MCP_HTTP_HOST` / `MCP_HTTP_PORT` | no | `127.0.0.1:8765` | HTTP transport bind |
 
 ### Run

@@ -17,7 +17,7 @@ from .._common import execute_request
 def register(mcp: FastMCP, *, read_only: bool) -> None:
 
     # --- Non-mutating tools (always registered) ---
-    @mcp.tool(name="automations_automations", description="automations \u00b7 GET /v1/automations \u2014 Returns list of automations")
+    @mcp.tool(name="automations_automations", description="automations \u00b7 GET /v1/automations \u2014 Returns list of automations Defaults: from=0, size=10.")
     async def automations_automations(
         from_: Annotated[int | None, Field(default=None, description="query param from (int)")] = None,
         size: Annotated[int | None, Field(default=None, description="query param size (int)")] = None,
@@ -48,18 +48,18 @@ def register(mcp: FastMCP, *, read_only: bool) -> None:
     if not read_only:
         @mcp.tool(name="automations_automations_1", description="automations \u00b7 POST /v1/automations \u2014 Inserts automation Requires a JSON request body.")
         async def automations_automations_1(
-            body: Annotated[Any | None, Field(default=None, description="JSON request body")] = None,
+            body: Annotated[Any, Field(description="JSON request body")],
         ) -> Any:
             return await execute_request("POST", "/v1/automations", path_params={}, query={}, body=body)
         @mcp.tool(name="automations_automations_3", description="automations \u00b7 PUT /v1/automations/{id} \u2014 Updates automation Required: id. Requires a JSON request body.")
         async def automations_automations_3(
             id: Annotated[int, Field(description="path param id")],
-            body: Annotated[Any | None, Field(default=None, description="JSON request body")] = None,
+            body: Annotated[Any, Field(description="JSON request body")],
         ) -> Any:
             return await execute_request("PUT", "/v1/automations/{id}", path_params={"id": id}, query={}, body=body)
         @mcp.tool(name="automations_update_state", description="automations \u00b7 PUT /v1/automations/{id}/updateState \u2014 Updates automation state Required: id. Requires a JSON request body.")
         async def automations_update_state(
             id: Annotated[int, Field(description="path param id")],
-            body: Annotated[Any | None, Field(default=None, description="JSON request body")] = None,
+            body: Annotated[Any, Field(description="JSON request body")],
         ) -> Any:
             return await execute_request("PUT", "/v1/automations/{id}/updateState", path_params={"id": id}, query={}, body=body)
