@@ -59,16 +59,16 @@ def register(mcp: FastMCP, *, read_only: bool) -> None:
     if not read_only:
         @mcp.tool(name="automation_delete", description="automation \u00b7 DELETE /automation/delete \u2014 Disable instance of the object. Requires a JSON request body.")
         async def automation_delete(
-            body: Annotated[Any | None, Field(default=None, description="JSON request body")] = None,
+            body: Annotated[Any, Field(description="JSON request body")],
         ) -> Any:
             return await execute_request("DELETE", "/automation/delete", path_params={}, query={}, body=body)
         @mcp.tool(name="automation_insert", description="automation \u00b7 PUT /automation/insert \u2014 insert instance of the object Requires a JSON request body.")
         async def automation_insert(
-            body: Annotated[Any | None, Field(default=None, description="JSON request body")] = None,
+            body: Annotated[Any, Field(description="JSON request body")],
         ) -> Any:
             return await execute_request("PUT", "/automation/insert", path_params={}, query={}, body=body)
         @mcp.tool(name="automation_update", description="automation \u00b7 POST /automation/update \u2014 Update instance of the object Requires a JSON request body.")
         async def automation_update(
-            body: Annotated[Any | None, Field(default=None, description="JSON request body")] = None,
+            body: Annotated[Any, Field(description="JSON request body")],
         ) -> Any:
             return await execute_request("POST", "/automation/update", path_params={}, query={}, body=body)
