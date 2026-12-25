@@ -237,7 +237,7 @@ def _py_param(py_name: str, annot: str, desc: str, required: bool) -> str:
 
 
 def _constraint_hints(op: Operation) -> str:
-    """Auto-derived description suffix listing API-required params and enum values.
+    """Auto-derived description suffix listing required params, enum values and page defaults.
 
     Read tools keep every query param and body optional (loosely typed), so the spec's
     ``required`` flags and ``enum`` constraints would otherwise be invisible to the model.
@@ -251,6 +251,12 @@ def _constraint_hints(op: Operation) -> str:
         for p in all_params
         if (p.get("schema") or {}).get("enum")
     ]
+    # Without these, a list cut off at the API's page size looks complete.
+    page = [
+        f"{p['name']}={p['schema']['default']}"
+        for p in op.query_params
+        if p["name"] in ("from", "size") and "default" in (p.get("schema") or {})
+    ]
     parts: list[str] = []
     if required:
         parts.append("Required: " + ", ".join(required) + ".")
@@ -258,6 +264,8 @@ def _constraint_hints(op: Operation) -> str:
         parts.append("Requires a JSON request body.")
     if enums:
         parts.append("Allowed values: " + "; ".join(enums) + ".")
+    if page:
+        parts.append("Defaults: " + ", ".join(page) + ".")
     return " ".join(parts)
 
 

@@ -17,7 +17,7 @@ from .._common import execute_request
 def register(mcp: FastMCP, *, read_only: bool) -> None:
 
     # --- Non-mutating tools (always registered) ---
-    @mcp.tool(name="automations_automations", description="automations \u00b7 GET /v1/automations \u2014 Returns list of automations")
+    @mcp.tool(name="automations_automations", description="automations \u00b7 GET /v1/automations \u2014 Returns list of automations Defaults: from=0, size=10.")
     async def automations_automations(
         from_: Annotated[int | None, Field(default=None, description="query param from (int)")] = None,
         size: Annotated[int | None, Field(default=None, description="query param size (int)")] = None,
